@@ -1,3 +1,3 @@
 # Aplicación
 
-La primera implementación será buildless y estática mientras se definen los templates. El shell ejecutable vive en `dist/index.html`; el código del editor se incorporará aquí después de aprobar la especificación del primer template.
+El editor usa Canvas 2D. La plantilla y la paleta viven en model.js. editor.js comparte el dibujo entre la vista previa y el PNG. Desde la raíz, ejecutar `node scripts/build.mjs` para empaquetar los recursos locales.

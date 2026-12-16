@@ -4,7 +4,10 @@ node_modules/
 .env.*
 dist/*
 !dist/.gitkeep
-!dist/index.html
+public/fonts/*
+!public/fonts/.gitkeep
+public/assets/main reference/
+public/assets/popsada-local.jpg
 *.zip
 *.psd
 *.ai
