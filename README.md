@@ -13,9 +13,9 @@ Base de trabajo para el primer generador interno de flyers de Clandestina.
 ## Pruebas de composición
 
 - La retícula fija de 40 px atraviesa el carrusel. Arrastra un elemento sobre la unión para repartirlo entre dos PNG. Las flechas lo mueven una celda.
-- Cada etiqueta tiene una opción para mover el grupo. Enter separa dos líneas y Segundo nombre cambia el tratamiento de la segunda parte. Las anotaciones vinculadas usan Suisse Bold a 20 px por renglón.
-- Probar video añade el ejemplo como bloque. Video de prueba en Fondo común lo extiende por todo el carrusel. El ejemplo opcional se toma de public/assets/demo-local.mp4 al compilar.
-- Doble clic en un medio para encuadrar y Escape para salir. Pausa antes de exportar varios slides para conservar el mismo fotograma. Solo los medios admiten opacidad y modos de fusión.
+- Cada etiqueta tiene una opción para mover el grupo. Enter separa dos líneas y Segundo nombre cambia el tratamiento de la segunda parte. Los tags vinculados usan Suisse Bold a 20 px por renglón.
+- Sube una imagen o video como bloque o fondo común. El semitono es obligatorio, con puntos de 4 a 40 px. Cada capa se compone en Diferencia. Las muestras de tinta anticipan el resultado sobre el color base, antes de superponer otros bloques.
+- Doble clic en un medio para encuadrar y Escape para salir. Pausa antes de exportar varios slides para conservar el mismo fotograma.
 
 ## Estructura
 
