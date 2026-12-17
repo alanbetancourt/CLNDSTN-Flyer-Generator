@@ -1,6 +1,6 @@
 const fonts=['Skrappa','Cardinal','Sofa','Suisse']
 const groups={dolls:'TheDolls',dj:'OnDecks',gogxs:'OnTheDanceFloor',host:'HostedBy'}
-const labels={title:'Título',date:'Fecha',hours:'Horario',dj:'OnDecks',host:'HostedBy',dolls:'TheDolls',gogxs:'Gogos',place:'Dirección',brand:'Logo',fx:'Gráfico',star:'Radial',rect:'Rectángulo',note:'Tag',mark:'CLNDSTN®',media:'Imagen / video',caption:'Categoría',echo:'Tag vinculado'}
+const labels={title:'Título',date:'Fecha',hours:'Horario',dj:'OnDecks',host:'HostedBy',dolls:'TheDolls',gogxs:'Gogos',place:'Dirección',brand:'Logo',star:'Radial',rect:'Rectángulo',note:'Tag',mark:'CLNDSTN®',media:'Imagen / video',caption:'Categoría',echo:'Tag vinculado'}
 const addresses=[
  'Av. Lerdo 210   Centro\nClub Olímpico 2º Piso',
  'Club Olímpico 2º Piso\nAv. Lerdo 210   Centro',
@@ -21,7 +21,7 @@ function defaultLevel(font,height){
 const layer=(key,text,x,y,w,h,font,ink,paper=-1,extra={})=>({key,text,x,y,w,h,font,ink,paper,visible:!!text,tracking:null,...extra})
 const picture=(id,x,y,w,h)=>layer('media','Imagen / video',x,y,w,h,'',0,3,{id,scale:100,px:50,py:50,dots:8})
 const star=(x,y,size,paper)=>layer('star','Radial',x,y,size,size,'',3,paper,{shape:'square',diameter:size*2,frameW:size,frameH:size})
-const person=(key,text,x,y,w,h,font='Cardinal',ink=3,paper=1)=>layer(key,text,x,y,w,h,font,ink,paper,{secondary:'normal'})
+const person=(key,text,x,y,w,h,font='Cardinal',ink=3,paper=1)=>layer(key,text,x,y,w,h,font,ink,paper)
 const categories=()=>Object.entries(groups).map(([group,text],i)=>layer('caption',text,80,440+i*320,group==='gogxs'?240:120,20,'Suisse',2,0,{group,visible:false}))
 const annotations=()=>['title','date','hours','brand',...Object.keys(groups)].map((source,i)=>
  layer('echo','',40+(i%2)*520,320+Math.floor(i/2)*80,440,40,'Suisse',2,0,{source,lines:source==='date'?2:1}))
@@ -33,12 +33,11 @@ function shared(second=false){
  layer('date','',560,360,480,80,'Cardinal',4,-1,{visible:true}),
  layer('hours','9PM - Cierre',second?680:360,440,320,40,'Suisse',2,0),
  layer('place',addresses[0],40,1640,480,40,'Suisse',2,0,{format:0,visible:false}),
- ...notes,...categories(),layer('mark','CLNDSTN®',0,440,160,20,'Suisse',0,2,{z:1000000})]
+ ...notes,...categories(),layer('mark','CLNDSTN®',0,440,160,20,'Mark',0,2,{z:1000000})]
 }
 const blank=()=>({layers:[...shared(),layer('title','',80,520,920,320,'Skrappa',3)]})
 const initial={linked:true,hue:0,bg:0,date:'2026-12-19',pages:[
  {layers:[
- picture('sample',0,800,560,1120),
  star(560,-160,480,0),star(560,800,480,4),star(560,1600,480,2),
  ...shared(),
  layer('title','Popsada',80,480,1000,320,'Skrappa',2),

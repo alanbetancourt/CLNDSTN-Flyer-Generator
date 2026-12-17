@@ -1,6 +1,5 @@
 const $=id=>document.getElementById(id)
-const assets=new Map(),sample=new Image()
-assets.set('sample',sample)
+const assets=new Map()
 const draft=JSON.parse($('draft').textContent),files=new Map()
 const crop=()=>+$('format').value
 let state=draft?.state??structuredClone(initial),page=draft?.page??0,selected=-1,scale=1,mag=1,historyBack=[],future=[],target,gesture
@@ -26,7 +25,7 @@ function supported(c,font,text){
  return glyphCache.get(key)
  }).join('')
 }
-function drawText(c,text,font,x,y,w,h,ink,paper=-1,level=null){
+function drawText(c,text,font,x,y,w,h,ink,paper=-1,level=null,style=null){
  if(!text.trim())return
  c.save()
  text=supported(c,font,text)
@@ -45,11 +44,19 @@ function drawText(c,text,font,x,y,w,h,ink,paper=-1,level=null){
  if(bounds){
  bounds.right=Math.max(bounds.right,right)
  bounds.minimum=Math.max(bounds.minimum,(right-x)*bounds.width/w)
- bounds.top=Math.min(bounds.top,base-k*m.actualBoundingBoxAscent)
+ bounds.top=Math.min(bounds.top,base-k*m.actualBoundingBoxAscent+bounds.shift)
  bounds.bottom=Math.max(bounds.bottom,base+k*m.actualBoundingBoxDescent+bounds.shift)
  }else{
  if(paper>=0){c.fillStyle=color(paper);c.fillRect(x,y,w,h)}
- c.translate(x+Math.max(0,w-(right-x))*alignment/100,base);c.scale(k,k);c.fillStyle=color(ink)
+ c.translate(x+Math.max(0,w-(right-x))*alignment/100,base);c.scale(k,k)
+ c.fillStyle=color(ink)
+ if(style?.gradient&&style.gradient!=='solid'){
+ const vertical=style.vertical
+ const gradient=c.createLinearGradient(0,-cap,vertical?0:(right-x)/k,vertical?0:-cap)
+ const stops={linear:[0,2],mirror:[0,2,0],metal:[0,1,3,1,0]}[style.gradient]
+ stops.forEach((offset,i)=>gradient.addColorStop(i/(stops.length-1),color((ink+offset)%6)))
+ c.fillStyle=gradient
+ }
  if(nativeSpacing||!amount)c.fillText(text,start,0)
  else{
  let prefix='',i=0
@@ -75,7 +82,7 @@ function renderType(c,l,p){
  alignment=l.alignX||0
  if(l.key==='date'){
  const [day,num]=dateParts(l.date||state.date)
- drawText(c,day,l.font,0,0,l.w*.66,cap,l.ink,-1,l.tracking)
+ drawText(c,day,l.font,0,0,l.w*.66,cap,l.ink,-1,l.tracking,l)
  drawText(c,num,'Extra',l.w*.66,0,l.w*.34,cap,0,2,l.numberTracking)
  }else typeset(c,l,p)
  c.restore();alignment=0
@@ -88,7 +95,13 @@ function annotation(l,p){
  }
  let values=p.layers.filter(a=>a.key===key&&a.text.trim())
  if(!values.length)values=state.pages.flatMap(s=>s.layers.filter(a=>a.key===key&&a.text.trim()))
- const names=[...new Set(values.map(a=>a.text.trim().replace(/\n/g,' ')))]
+ const parts=[]
+ for(const a of values){
+ const name=a.text.trim().replace(/\n/g,' ')
+ if(a.joinPrevious&&parts.length)parts[parts.length-1]+=' '+name
+ else parts.push(name)
+ }
+ const names=[...new Set(parts)]
  if(l.lines===2&&names.length>1){
  const mid=Math.ceil(names.length/2)
  return names.slice(0,mid).join(' · ')+'\n'+names.slice(mid).join(' · ')
@@ -101,10 +114,10 @@ function annotation(l,p){
 function typeset(c,l,p){
  const {key,font,w,ink,tracking}=l,cap=capHeight(l)
  if(key==='place'&&l.format===2){
- l.text.split('|').forEach((col,i)=>col.split('\n').forEach((line,j)=>drawText(c,line,font,i*w/2,j*cap,w/2,cap,ink,-1,tracking)))
+ l.text.split('|').forEach((col,i)=>col.split('\n').forEach((line,j)=>drawText(c,line,font,i*w/2,j*cap,w/2,cap,ink,-1,tracking,l)))
  return
  }
- rowsFor(l,p).forEach((row,i)=>drawText(c,row,font,0,i*cap,w,i&&l.secondary==='small'?cap/4:cap,ink,-1,key==='mark'?'mark':tracking))
+ rowsFor(l,p).forEach((row,i)=>drawText(c,row,font,0,i*(cap+(l.leading||0)),w,cap,ink,-1,key==='mark'?'mark':tracking,l))
 }
 function mediaSize(l){
  const a=assets.get(l.id),iw=a?.videoWidth||a?.naturalWidth,ih=a?.videoHeight||a?.naturalHeight
@@ -162,11 +175,10 @@ function paint(c,l,p){
  c.save();c.translate(l.x,l.y)
  c.beginPath()
  if(font){renderType(c,l,p);c.restore();return}
- if(l.shape==='ellipse')c.ellipse(w/2,h/2,w/2,h/2,0,0,Math.PI*2)
+ if(l.shape==='ellipse'&&paper<0)c.ellipse(w/2,h/2,w/2,h/2,0,0,Math.PI*2)
  else c.rect(0,0,w,h)
  c.clip()
- if(key==='fx')paintGraphic(c,l)
- else if(key==='media')drawMedia(c,l)
+ if(key==='media')drawMedia(c,l)
  else if(key==='rect'){
  c.fillStyle=color(ink);c.fillRect(0,0,w,h)
  }else if(key==='star'){
@@ -188,7 +200,7 @@ function scene(index){
  const result=[]
  state.pages.forEach((p,i)=>p.layers.forEach((l,n)=>{
  const dx=(i-index)*1080
- if(l.visible&&l.x+dx<1080&&(l.x+dx+l.w>0||l.font&&l.x+dx+boxWidth(l,p)>0)&&(l.key!=='echo'||annotation(l,p).trim()))result.push({p,i,l,n,dx})
+ if((!state.pages[index].textOnly||l.font)&&l.visible&&l.x+dx<1080&&(l.x+dx+l.w>0||l.font&&l.x+dx+boxWidth(l,p)>0)&&(l.key!=='echo'||annotation(l,p).trim()))result.push({p,i,l,n,dx})
  }))
  return result.sort((a,b)=>(a.l.z||0)-(b.l.z||0))
 }
@@ -197,7 +209,7 @@ function draw(canvas,p,offset=0){
  c.save();c.translate(0,-offset)
  c.fillStyle=color(state.bg);c.fillRect(0,0,1080,1920)
  c.globalCompositeOperation='difference'
- if(state.background)composite(c,{...state.background,w:1080*state.pages.length},p,-index*1080)
+ if(!p.textOnly&&state.background)composite(c,{...state.background,w:1080*state.pages.length},p,-index*1080)
  for(const {l,p:owner,dx} of scene(index)){
  composite(c,l,owner,dx)
  }
@@ -212,17 +224,12 @@ function scheduleRender(){if(!pendingFrame)pendingFrame=requestAnimationFrame(()
 function rowsFor(l,p){
  const text=l.key==='echo'?annotation(l,p):l.text
  if(l.key==='place'&&l.format===2)return text.split('|')[0].split('\n')
- let rows=text.split('\n')
- if(groups[l.key]&&l.secondary!=='normal'){
- const [first,...last]=rows.length===1?text.split(' '):rows
- rows=last.length&&l.secondary==='small'?[first,last.join(' ')]:[first]
- }
- return rows
+ return text.split('\n')
 }
 function capHeight(l){return l.cap??(['note','echo','caption','place'].includes(l.key)?20:l.h)}
 function textHeight(l,p){
  const rows=rowsFor(l,p)
- return capHeight(l)*(l.secondary==='small'&&rows.length>1?1.25:rows.length)
+ return capHeight(l)*rows.length+(l.leading||0)*(rows.length-1)
 }
 function boxHeight(l,p){
  if(!l.font)return l.h
@@ -391,12 +398,12 @@ function highlight(l){
  l.paper=choices[Math.floor(Math.random()*choices.length)]??1;l.last=undefined
 }
 function blockActions(el,l){
- toggle(el,'Fijar en variaciones',!!l.pinned,v=>l.pinned=v)
+ if(l.font)toggle(el,'Fijar en Shuffle',!!l.pinned,v=>l.pinned=v)
  const row=node(el,'div','','row')
  action(row,'Duplicar',()=>{
  const copy=structuredClone(l)
  if(copy.key==='date')copy.date=l.date||state.date
- copy.pinned=false;copy.copy=true;copy.visible=true
+ copy.joinPrevious=false;copy.pinned=false;copy.copy=true;copy.visible=true
  copy.x=clamp(l.x+40,0,1000)
  copy.y=clamp(l.y+40,crop(),1840-crop())
  insert(copy)
@@ -434,7 +441,7 @@ function controls(){
  colors(bg,state.bg,v=>state.bg=v)
  action(bg,'Subir fondo',()=>pick('bg'))
  if(state.background){
- action(bg,'Editar fondo',()=>{selected=-2;framing=state.background;panel('block');refresh()})
+ action(bg,'Editar fondo',()=>{revealArt();selected=-2;framing=state.background;panel('block');refresh()})
  action(bg,'Quitar fondo',()=>{checkpoint();delete state.background;selected=-1;refresh()})
  }
  const el=$('options'),l=item()
@@ -442,6 +449,21 @@ function controls(){
  el.syncWidth=null;el.replaceChildren();$('chosen').textContent=selected===-2?'Fondo común':l?.locked?'Marca fija · solo visibilidad':l?labels[l.key]:'Selecciona un bloque'
  $('empty').hidden=!!l
  if(!l||l.locked)return
+ node(el,'small',l.key==='media'?'Tinta del punto':'Tinta');colors(el,l.ink,v=>{if(l.paper===v)l.paper=l.ink;l.ink=v})
+ if(l.key==='media'){
+ node(el,'small','Tinta del fondo');colors(el,l.paper,v=>{if(l.ink===v)l.ink=l.paper;l.paper=v})
+ action(el,'Intercambiar tintas',()=>{checkpoint();[l.ink,l.paper]=[l.paper,l.ink];controls();redraw()})
+ }else if(l.key!=='rect'){
+ toggle(el,'Highlight',l.paper>=0,on=>{if(on){highlight(l);if(l.font){l.highlightW=0;l.highlightH=0}}else{l.last=l.paper;l.paper=-1}})
+ if(l.paper>=0){
+ colors(el,l.paper,v=>l.paper=v)
+ action(el,'Otro color',()=>{checkpoint();highlight(l);controls();redraw()})
+ }
+ }
+ if(l.font){
+ dropdown(el,'Acabado',{solid:'Sólido',linear:'Lineal',mirror:'Reflejo',metal:'Metálico'},l.gradient||'solid',v=>{l.gradient=v;controls()})
+ if(l.gradient&&l.gradient!=='solid')dropdown(el,'Dirección',{h:'Horizontal',v:'Vertical'},l.vertical?'v':'h',v=>l.vertical=v==='v')
+ }
  if(selected>=0)blockActions(el,l)
  if(l.key==='media'){
  action(el,'Reemplazar archivo',()=>pick(l))
@@ -453,7 +475,7 @@ function controls(){
  if(assets.get(l.id)?.videoWidth)action(el,paused?'Reproducir videos':'Pausar videos',()=>{paused=!paused;updatePlayback();controls()})
  }
  if(l.key==='star'||l.key==='rect')ornamentControls(el,l)
- if(l.key==='fx')effectControls(el,l)
+
  if(l.font)typeControls(el,l)
  if(l.key==='caption')toggle(el,'Mover con el grupo',!!l.moveGroup,v=>l.moveGroup=v)
  if(l.key==='place')dropdown(el,'Dirección',{0:'1 · Calle primero',1:'2 · Club primero',2:'3 · Dos columnas'},l.format,v=>{l.format=+v;l.text=addresses[v]})
@@ -462,21 +484,9 @@ function controls(){
  const options=l.key==='title'?{Skrappa:'WT Skrappa',Cardinal:'Cardinal Photo'}:{Cardinal:'Cardinal Photo',Suisse:'Suisse Bold'}
  if(l.key==='dj')options.Skrappa='WT Skrappa'
  dropdown(el,'Tipografía',options,l.font,v=>{l.font=v;l.tracking=null;controls()})
- if(groups[l.key])dropdown(el,'Segundo nombre',{normal:'Normal',small:'Más pequeño',hide:'Oculto'},l.secondary,v=>l.secondary=v)
  }
  el.updateLevel=l.font&&l.key!=='mark'?trackingSlider(el,l,l.font,'tracking','Tracking'):null
  if(l.key==='date')trackingSlider(el,l,'Extra','numberTracking','Tracking del número')
- node(el,'small',l.key==='media'?'Tinta del punto':'Tinta');colors(el,l.ink,v=>{if(l.paper===v)l.paper=l.ink;l.ink=v})
- if(l.key==='media'){
- node(el,'small','Tinta del fondo');colors(el,l.paper,v=>{if(l.ink===v)l.ink=l.paper;l.paper=v})
- action(el,'Intercambiar tintas',()=>{checkpoint();[l.ink,l.paper]=[l.paper,l.ink];controls();redraw()})
- }else if(l.key!=='rect'&&l.key!=='fx'){
- toggle(el,'Highlight',l.paper>=0,on=>{if(on){highlight(l);if(l.font){l.highlightW=0;l.highlightH=0}}else{l.last=l.paper;l.paper=-1}})
- if(l.paper>=0){
- colors(el,l.paper,v=>l.paper=v)
- action(el,'Otro color',()=>{checkpoint();highlight(l);controls();redraw()})
- }
- }
  if(selected===-2)return
  if(l.key==='media'){
  slider(el,l,'w','Ancho',40,1080*state.pages.length,40)
@@ -489,13 +499,19 @@ function controls(){
 
 }
 let openTalent=null,lastSelected=null,logosOpen=false
+function revealArt(){
+ if(!current().textOnly)return
+ checkpoint();delete current().textOnly
+ $('fields').querySelector('.restoreArt')?.remove()
+ updatePlayback()
+}
 function fields(){
- const parent=$('fields');parent.replaceChildren()
+ const parent=$('fields'),info=$('basicFields');parent.replaceChildren();info.replaceChildren()
  const layers=current().layers
  function field(l,title=labels[l.key],container=parent){
  const i=layers.indexOf(l)
  const row=node(container,'div','','field'+(i===selected?' selected':''))
- function choose(){selected=i;for(const n of parent.querySelectorAll('.field'))n.classList.toggle('selected',n===row);controls();redraw()}
+ function choose(){if(!l.font)revealArt();selected=i;for(const n of $('content').querySelectorAll('.field'))n.classList.toggle('selected',n===row);controls();redraw()}
  const check=node(row,'input');check.type='checkbox';check.checked=l.visible;check.ariaLabel=(l.key==='echo'?'Mostrar tag ':'Mostrar ')+title
  check.onchange=()=>{checkpoint();l.visible=check.checked;updatePlayback();updateOutput();choose()}
  node(row,'span',title+(l.copy?' · copia':'')).onclick=choose
@@ -522,19 +538,30 @@ function fields(){
  l.visible=check.checked=!!input.value.trim();redraw()
  }
  }
- node(parent,'h2','Información básica')
+ if(item()!==lastSelected&&['title','date','hours','place'].includes(item()?.key))$('basic').open=true
  for(const key of ['title','date','hours','place']){
  const matches=layers.filter(l=>l.key===key)
- matches.forEach(l=>field(l))
- if(!matches.length)action(parent,'+ '+labels[key],()=>{
+ matches.forEach(l=>field(l,labels[key],info))
+ if(!matches.length)action(info,'+ '+labels[key],()=>{
  const fresh=blank().layers.find(l=>l.key===key)
  if(key==='title')fresh.text='Título'
  fresh.visible=true;insert(fresh)
  })
  }
- fileSettings(parent)
- node(parent,'h2','Talento')
+ fileSettings(info)
+ if(current().textOnly)action(parent,'Mostrar medios y ornamentos',()=>{checkpoint();delete current().textOnly;refresh()}).className='restoreArt'
+
  if(item()?.key==='brand'&&lastSelected!==item())logosOpen=true
+ const logos=node(parent,'details','','talent logos')
+ logos.open=logosOpen
+ const brands=layers.filter(l=>l.key==='brand')
+ const heading=node(logos,'summary','Logos')
+ node(heading,'small',String(brands.length))
+ heading.onclick=e=>{e.preventDefault();logosOpen=logos.open=!logos.open}
+ const body=node(logos,'div','','talentBody')
+ brands.forEach((l,i)=>field(l,'CLNDSTN · '+(i+1),body))
+ action(body,'+ Logo',()=>{logosOpen=true;insert(layer('brand','CLNDSTN',80,320+(brands.length%14)*80,480,40,'Sofa',3))})
+ node(parent,'h2','Talento')
  const talentKey=item()?.group||item()?.key
  if(groups[talentKey]&&item()!==lastSelected)openTalent=talentKey
  lastSelected=item()
@@ -547,30 +574,24 @@ function fields(){
  summary.onclick=e=>{
  e.preventDefault()
  openTalent=section.open?null:key
- for(const sibling of parent.querySelectorAll('.talent'))sibling.open=sibling===section&&openTalent===key
+ for(const sibling of parent.querySelectorAll('.talent:not(.logos)'))sibling.open=sibling===section&&openTalent===key
  }
  const body=node(section,'div','','talentBody')
- if(people.length)toggle(body,'Mostrar grupo',caps.some(l=>l.visible)||people.some(l=>l.visible),v=>{caps.forEach(l=>l.visible=v);people.forEach(l=>l.visible=v)})
- caps.forEach(l=>field(l,'Etiqueta · '+groups[key],body))
- if(!caps.length)action(body,'+ Etiqueta',()=>insert({...cap,visible:true}))
- people.forEach((l,i)=>field(l,'Nombre '+(i+1),body))
+ if(people.length)toggle(body,'Mostrar nombres',people.some(l=>l.visible),v=>people.forEach(l=>l.visible=v))
+ caps.forEach(l=>field(l,'Mostrar título',body))
+ if(!caps.length)action(body,'+ Título',()=>insert({...cap,visible:true}))
+ people.forEach((l,i)=>{
+ field(l,'Nombre '+(i+1),body)
+ if(i)toggle(body,'Unir al anterior en tags',!!l.joinPrevious,v=>l.joinPrevious=v).parentElement.className='joinName'
+ })
  action(body,'+ Persona',()=>{
  const y=people.length?(people.at(-1).y+boxHeight(people.at(-1),current()))%1600:cap.y+Math.ceil(capHeight(cap)/40)*40
- checkpoint();if(!caps.length)layers.push(cap);cap.visible=true
+ checkpoint();if(!caps.length){layers.push(cap);cap.visible=true}
  const l=person(key,'',80,y,800,160,key==='dj'?'Skrappa':'Cardinal')
  raise(l);selected=layers.push(l)-1;refresh()
  $('fields').querySelector('.selected textarea').focus({preventScroll:true})
  })
  }
- const logos=node(parent,'details','','talent')
- logos.open=logosOpen
- const brands=layers.filter(l=>l.key==='brand')
- const heading=node(logos,'summary','Logos')
- node(heading,'small',String(brands.length))
- heading.onclick=e=>{e.preventDefault();logosOpen=logos.open=!logos.open}
- const body=node(logos,'div','','talentBody')
- brands.forEach((l,i)=>field(l,'CLNDSTN · '+(i+1),body))
- action(body,'+ Logo',()=>{logosOpen=true;insert(layer('brand','CLNDSTN',80,320+(brands.length%14)*80,480,40,'Sofa',3))})
  node(parent,'h2','Tags')
  layers.filter(l=>l.key==='mark').forEach(l=>field(l))
  layers.filter(l=>l.key==='echo').forEach(l=>field(l,labels[l.source]))
@@ -583,7 +604,7 @@ function fields(){
  node(parent,'h2','Ornamentos')
  const tray=node(parent,'div','','compact')
  ornaments.forEach((l,i)=>{
- const b=action(tray,l.key==='rect'?'▬':l.shape==='ellipse'?'✺':'✳',()=>{selected=layers.indexOf(l);fields();controls();redraw();panel('block')})
+ const b=action(tray,l.key==='rect'?'▬':l.shape==='ellipse'?'✺':'✳',()=>{revealArt();selected=layers.indexOf(l);fields();controls();redraw();panel('block')})
  b.title=labels[l.key]+' '+(i+1)
  b.ariaLabel=b.title
  b.classList.toggle('active',item()===l);b.classList.toggle('muted',!l.visible)
@@ -594,15 +615,8 @@ function fields(){
  insert(key==='star'?star(x,y,240,-1):layer('rect','Rectángulo',x,y,320,160,'',3))
  panel('block')
  })
- node(parent,'h2','Gráficos generativos')
- layers.filter(l=>l.key==='fx').forEach(l=>field(l,effects[l.kind]))
- const fx=node(parent,'div','','compact')
- for(const [key,name] of Object.entries(effects))action(fx,'+ '+name,()=>{
- insert(graphic(key,80,640,920,640,Math.floor(Math.random()*999999)))
- panel('block')
- })
  node(parent,'h2','Imágenes y videos')
- layers.filter(l=>l.key==='media').forEach(l=>field(l,l.filename||'Imagen de Popsada'))
+ layers.filter(l=>l.key==='media').forEach(l=>field(l,l.filename||'Medio'))
  action(parent,'+ Subir imagen o video',()=>pick('new')).className='addLayer'
 }
 function syncText(l,pages=state.pages){
@@ -618,10 +632,12 @@ $('linked').onchange=()=>{
  refresh()
 }
 let lastTap
+function moveStep(l){return boxHeight(l,current())===20?20:40}
 function position(l,x,y){
+ const step=moveStep(l),grid=v=>Math.round(v/step)*step
  const beforeX=l.x,beforeY=l.y
- l.x=clamp(snap(x),40-boxWidth(l,current())-page*1080,(state.pages.length-page)*1080-40)
- l.y=clamp(snap(y),40-boxHeight(l,current()),1880)
+ l.x=clamp(grid(x),step-boxWidth(l,current())-page*1080,(state.pages.length-page)*1080-step)
+ l.y=clamp(grid(y),step-boxHeight(l,current()),1920-step)
  if(l.moveGroup)for(const other of current().layers)if(other.key===l.group){
  other.x+=l.x-beforeX;other.y+=l.y-beforeY
  }
@@ -675,7 +691,7 @@ function refresh(){
  const hit=scene(i).reverse().find(({l,dx,p})=>{
  const u=x-l.x-dx,v=y-l.y
  if(l.locked||u<0||v<0||u>boxWidth(l,p)||v>boxHeight(l,p))return false
- return l.shape!=='ellipse'||(2*u/l.w-1)**2+(2*v/l.h-1)**2<=1
+ return l.paper>=0||l.shape!=='ellipse'||(2*u/l.w-1)**2+(2*v/l.h-1)**2<=1
  })
  const now=performance.now()
  if(framing!==state.background||!framing){page=hit?.i??i;selected=hit?.n??-1}
@@ -710,7 +726,7 @@ function refresh(){
 }
 function syncSelection(){
  mobileTools();updateOutput()
- if(item()){panel('block');if(matchMedia('(min-width:881px)').matches)$('inspector').scrollTop=$('block').offsetTop-$('colors').offsetTop}
+ if(item())panel('block')
  orderButtons()
  $('number').textContent=(page+1)+' / '+state.pages.length
  $('count').textContent='Slide '+(page+1)
@@ -718,7 +734,7 @@ function syncSelection(){
  fields();controls();redraw()
 }
 function raise(l){l.z=1+Math.max(0,...state.pages.flatMap(p=>p.layers.filter(a=>!a.locked).map(a=>a.z||0)))}
-function insert(l){checkpoint();raise(l);selected=current().layers.push(l)-1;refresh()}
+function insert(l){checkpoint();if(!l.font)delete current().textOnly;raise(l);selected=current().layers.push(l)-1;refresh()}
 function pick(t){target=t;$('file').value='';$('file').click()}
 $('file').onchange=()=>{
  const f=$('file').files[0];if(!f)return
@@ -736,7 +752,7 @@ function installMedia(dest,id,name){
  checkpoint();const l=picture(id,80,560,680,720);raise(l)
  selected=current().layers.push(l)-1
  }else{checkpoint();dest.id=id}
- panel('block')
+ delete current().textOnly;panel('block')
  const media=typeof dest==='object'?dest:item()
  media.filename=name;refresh()
 }
@@ -754,8 +770,8 @@ function updatePlayback(){
 }
 let lastFrame=0
 function animate(t){
- if(!exporting&&!paused&&!document.hidden&&t-lastFrame>=40&&(activeVideos.size||state.pages.some(p=>p.layers.some(l=>l.visible&&l.motion)))){
- motionTime=(motionTime+Math.min(100,t-lastFrame)/1000)%6;lastFrame=t;redraw()
+ if(!exporting&&!paused&&!document.hidden&&t-lastFrame>=40&&activeVideos.size){
+ lastFrame=t;redraw()
  }
  requestAnimationFrame(animate)
 }
@@ -813,13 +829,13 @@ $('save').onclick=async()=>{
  const snapshot={state:structuredClone(state),page,media:{},format:crop()}
  const ids=new Set(snapshot.state.pages.flatMap(p=>p.layers.map(l=>l.id)))
  ids.add(snapshot.state.background?.id)
- for(const id of ids)if(id&&id!=='sample'){
+ for(const id of ids)if(id){
  const f=files.get(id)
  snapshot.media[id]=typeof f==='string'?f:await dataURL(f)
  }
  const copy=document.documentElement.cloneNode(true)
- copy.querySelectorAll('#fontPanel label').forEach(n=>n.remove())
- for(const id of ['choices','mobileOutput','strip','pages','options','fields','palette','bg','status'])copy.querySelector('#'+id).replaceChildren()
+ copy.querySelectorAll('#fontPanel label,#fontPanel button').forEach(n=>n.remove())
+ for(const id of ['basicFields','choices','mobileOutput','strip','pages','options','fields','palette','bg','status'])copy.querySelector('#'+id).replaceChildren()
  copy.querySelector('#save').disabled=false
  copy.querySelector('#draft').textContent=JSON.stringify(snapshot).replaceAll('<','\\u003c')
  const a=document.createElement('a')
@@ -870,12 +886,12 @@ function mobileTools(){
 }
 function videos(){
  const all=scene(page).filter(({l})=>l.y+l.h>crop()&&l.y<1920-crop()).map(({l})=>l)
- if(state.background)all.push(state.background)
+ if(!current().textOnly&&state.background)all.push(state.background)
  return [...new Set(all.map(l=>assets.get(l.id)).filter(a=>a?.videoWidth))]
 }
 function updateOutput(){
  updateNames()
- const hidden=!videos().length&&!motionOn(page)
+ const hidden=!videos().length
  $('movie').hidden=hidden
  if($('mobilemovie'))$('mobilemovie').hidden=hidden
 }
@@ -887,13 +903,13 @@ function downloadBlob(blob,name){
 let exporting=false
 $('movie').onclick=async()=>{
  const clips=videos()
- if((!clips.length&&!motionOn(page))||exporting)return
+ if(!clips.length||exporting)return
  const canvas=document.createElement('canvas'),offset=crop()
  canvas.width=1080;canvas.height=1920-2*offset
  if(!window.MediaRecorder||!canvas.captureStream)return message('Este navegador no admite grabación de video.')
  const type=['video/mp4;codecs=avc1.42E033','video/mp4','video/webm;codecs=vp8','video/webm'].find(t=>MediaRecorder.isTypeSupported(t))
  if(!type)return message('No hay un formato de video compatible.')
- const oldTime=motionTime,duration=clips.length?Math.max(...clips.map(a=>a.duration)):6
+ const duration=Math.max(...clips.map(a=>a.duration))
  if(!Number.isFinite(duration)||duration<=0)return message('Espera a que cargue la duración del video.')
  const dialog=$('recording'),times=clips.map(a=>a.currentTime),previous=paused
  let stream,recorder,cancelled=false,timer
@@ -922,7 +938,7 @@ $('movie').onclick=async()=>{
  recorder.onstop=resolve
  recorder.onerror=reject
  })
- motionTime=0;draw(canvas,selectedPage,offset)
+ draw(canvas,selectedPage,offset)
  await Promise.all(clips.map(a=>a.play()))
  if(cancelled)return
  recorder.start()
@@ -931,7 +947,7 @@ $('movie').onclick=async()=>{
  if(recorder.state!=='recording')return
  const elapsed=(performance.now()-start)/1000
  if(elapsed>=duration){recorder.stop();return}
- motionTime=elapsed;draw(canvas,selectedPage,offset)
+ draw(canvas,selectedPage,offset)
  $('meter').value=elapsed
  $('progress').textContent='Exportando · '+elapsed.toFixed(1)+' / '+duration.toFixed(1)+' s'
  }
@@ -946,7 +962,7 @@ $('movie').onclick=async()=>{
  finally{
  clearInterval(timer);stream?.getTracks().forEach(t=>t.stop())
  clips.forEach((a,i)=>{a.pause();a.currentTime=times[i]})
- motionTime=oldTime;dialog.close();exporting=false;paused=previous;updatePlayback();redraw()
+ dialog.close();exporting=false;paused=previous;updatePlayback();redraw()
  if(cancelled)message('Exportación cancelada.')
  }
 }
@@ -968,7 +984,7 @@ document.addEventListener('keydown',e=>{
  const l=item()
  if(!move||!l||l.locked||selected<0)return
  e.preventDefault();checkpoint()
- position(l,l.x+move[0],l.y+move[1]);transfer();refresh()
+ position(l,l.x+move[0]*moveStep(l)/40,l.y+move[1]*moveStep(l)/40);transfer();refresh()
 })
 
 // A quick draft uses the same editable layers and undo stack as the studio.
@@ -1043,37 +1059,80 @@ $('setup').onsubmit=e=>{
 }
 
 
-// Local file overrides stay in memory and never enter snapshots.
-const localFonts={Skrappa:'Skrappa Tight',Suisse:'Suisse Bold',Cardinal:'Cardinal Light',Sofa:'Sofachrome Light',Extra:'Sofachrome Italic'}
+// Font bytes stay on this origin. Never serialize them into the web editor.
+const localFonts={Skrappa:'Skrappa Tight',Suisse:'Suisse Bold',Mark:'Suisse Regular · CLNDSTN®',Cardinal:'Cardinal Light',Sofa:'Sofachrome Light',Extra:'Sofachrome Italic'}
 const loadedFonts=new Map()
-if($('fontPanel')){
+function fontStore(){
+ return new Promise((resolve,reject)=>{
+ const req=indexedDB.open('clndstn-fonts',1)
+ req.onupgradeneeded=()=>req.result.createObjectStore('faces')
+ req.onerror=()=>reject(req.error)
+ req.onsuccess=()=>resolve(req.result)
+ })
+}
+function fontOp(db,mode,fn){
+ return new Promise((resolve,reject)=>{
+ const tx=db.transaction('faces',mode),req=fn(tx.objectStore('faces'))
+ tx.oncomplete=()=>resolve(req.result)
+ tx.onabort=()=>reject(tx.error)
+ })
+}
+async function loadFonts(){
+ const panel=$('fontPanel')
+ if(!panel)return
+ const db=await fontStore().catch(()=>null)
+ const statuses=[]
+ async function install(family,bytes){
+ const face=await new FontFace(family,bytes).load()
+ if(loadedFonts.has(family))document.fonts.delete(loadedFonts.get(family))
+ document.fonts.add(face);loadedFonts.set(family,face)
+ }
  for(const [family,title] of Object.entries(localFonts)){
- const label=node($('fontPanel'),'label',title)
+ const label=node(panel,'label',title)
+ const status=node(label,'small','Sistema')
+ statuses.push(status)
  const input=node(label,'input')
  input.type='file';input.accept='.otf,.ttf,.woff,.woff2'
+ input.disabled=true
+ try{
+ const bytes=db&&await fontOp(db,'readonly',s=>s.get(family))
+ if(bytes){await install(family,bytes);status.textContent='Guardada'}
+ }catch{status.textContent='Recargar'}
+ input.disabled=false
  input.onchange=async()=>{
  const f=input.files[0];if(!f)return
  try{
- const face=await new FontFace(family,await f.arrayBuffer()).load()
- if(loadedFonts.has(family))document.fonts.delete(loadedFonts.get(family))
- document.fonts.add(face);loadedFonts.set(family,face)
+ const bytes=await f.arrayBuffer()
+ await install(family,bytes)
  glyphCache.clear();refresh()
- message(title+' cargada en este dispositivo.')
- }catch{input.value='';message('No se pudo leer la fuente.')}
+ status.textContent='Solo sesión'
+ if(db)try{
+ await fontOp(db,'readwrite',s=>s.put(bytes,family))
+ status.textContent='Guardada'
+ }catch{}
+ message(title+' · '+status.textContent)
+ }catch{message('No se pudo leer la fuente.')}
+ input.value=''
  }
  }
+ action(panel,'Olvidar fuentes',async()=>{
+ try{if(db)await fontOp(db,'readwrite',s=>s.clear())}
+ catch{return message('No se pudo borrar el almacenamiento local.')}
+ for(const face of loadedFonts.values())document.fonts.delete(face)
+ loadedFonts.clear();glyphCache.clear()
+ for(const status of statuses)status.textContent='Sistema'
+ refresh();message('Fuentes eliminadas de este navegador.')
+ })
+ glyphCache.clear();refresh()
 }
 
 bindVariations()
 new ResizeObserver(fit).observe($('stage'))
-sample.onload=redraw
-sample.onerror=()=>message('Falta el recorte de referencia local.')
-if(!$('fontPanel'))sample.src='../public/assets/popsada-local.jpg'
-else if(!draft){
- state.pages[0].layers[0]=graphic('orbit',0,800,560,1120,36)
+if($('fontPanel')&&!draft){
  for(const p of state.pages)for(const l of p.layers)if(l.font)while(capHeight(l)>20&&minWidth(l,p)>1080-l.x)l.cap=capHeight(l)-20
 }
+loadFonts()
 refresh()
-Promise.all([...fonts,'Extra'].map(f=>document.fonts.load('200px '+f))).then(()=>{
- glyphCache.clear();redraw();message('Arrastra sobre la retícula de 40 px. Se exporta el slide seleccionado.')
+Promise.all([...fonts,'Extra','Mark'].map(f=>document.fonts.load('200px '+f))).then(()=>{
+ glyphCache.clear();redraw();message('Retícula de 40 px · Paso de 20 px para bloques de esa altura.')
 }).catch(()=>message('Faltan fuentes locales. Revisa public/fonts.'))

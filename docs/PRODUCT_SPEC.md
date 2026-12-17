@@ -1,4 +1,4 @@
-# Flyer Studio 2026 · Especificación de la versión 7
+# Flyer Studio 2026 · Especificación de la versión 7.1
 
 ## Alcance
 
@@ -6,10 +6,10 @@ Herramienta interna de Clandestina para producir un carrusel por evento. La fami
 
 ## Editor
 
-- Escritorio presenta Contenido y el inspector junto al lienzo. Hasta 880 px de ancho se usan las pestañas Contenido, Bloque, Color y Salida.
+- Escritorio presenta Contenido y el inspector junto al lienzo. Hasta 880 px de ancho se usan las pestañas Contenido, Bloque y Salida.
 - Datos básicos incluyen título, fecha, horario y dirección en tres formatos. Solo el título principal y el horario principal se vinculan opcionalmente entre slides.
-- Talento organiza HostedBy, OnDecks, TheDolls y Gogos. Cada persona tiene su propio bloque. Los nombres admiten dos líneas y un segundo nombre reducido u oculto.
-- Logos permite varias instancias de Sofachrome. Los tags pueden repetir datos del evento o contener texto libre. CLNDSTN® es móvil con tracking +50.
+- Talento organiza HostedBy, OnDecks, TheDolls y Gogos. Cada persona tiene su propio bloque. Los nombres admiten dos líneas y la unión de dos bloques consecutivos en tags.
+- Logos permite varias instancias de Sofachrome. Los tags pueden repetir datos del evento o contener texto libre. CLNDSTN® usa Suisse Regular y es móvil con tracking +50.
 - Duplicar conserva el estilo y desplaza la copia una celda cuando cabe. Las capas fijadas conservan su posición al generar variaciones. Deshacer y Rehacer mantienen hasta 50 estados de edición en memoria.
 - El usuario puede mover capas, cambiar su orden, atravesar uniones y reordenar slides. La retícula de 40 px se imprime. Las guías de recorte y la selección solo aparecen en el editor.
 

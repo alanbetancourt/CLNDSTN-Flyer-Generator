@@ -1,22 +1,22 @@
 # Clandestina Flyer Generator · 2026
 
-Versión 7 · Laboratorio generativo 2026. Editor interno en HTML, JavaScript y Canvas.
+Versión 7.1 · Editor 2026. Editor interno en HTML, JavaScript y Canvas.
 
 [Especificación vigente](docs/PRODUCT_SPEC.md) · [Decisiones](docs/DECISIONS.md) · [Cambios y pruebas](docs/RELEASE_6_1.md) · [Recursos](docs/ASSET_INTAKE.md)
 
-## Variaciones y gráficos
+## Shuffle layout
 
-En **Contenido → Variaciones** compara Titular, Cartel, Contraste y Ritmo. La semilla reproduce las posiciones con los mismos datos, fuentes y bloqueos. **Fijar en variaciones** protege la geometría de la capa elegida. La selección solo sustituye el slide activo y se puede deshacer. El algoritmo prioriza el recorte de Post, evita cruces entre cajas de texto y penaliza gráficos sobre información clave. Revisa el contraste antes de exportar.
+En la barra superior, compara Izquierda, Centro, Derecha y Alternado. Se ajusta el texto visible al recorte del post respetando los bloques fijados. Si no hay espacio, reduce contenido o libera bloques. La opción Mostrar medios y ornamentos recupera el arte oculto. Deshacer recupera la composición previa.
 
-Los tres gráficos de Canvas se pueden ajustar, superponer, convertir en fondo y animar. Sin video de origen, la grabación dura seis segundos. Con video, manda la duración del clip más largo. Pausar afecta a toda la vista previa.
+Las capas de 20 px avanzan de 20 en 20. El resto conserva la retícula de 40 px. En Bloque elige tinta sólida o un gradiente lineal, reflejado o metálico. La marca CLNDSTN® usa Suisse Regular. El highlight del radial cubre el recuadro entero.
 
 ## Vercel
 
-El proyecto conectado a main usa `node scripts/build.mjs --web` y publica únicamente `web-dist`. El build web sustituye la foto por Órbita y arranca con tipografías del sistema. En **Fuentes locales** carga las fuentes autorizadas desde tu dispositivo antes de componer. Solo se conservan en memoria y deben volver a cargarse al reabrir el HTML web. Los medios añadidos sí se guardan en el editable. La compilación local completa sigue separada.
+El proyecto conectado a main usa `node scripts/build.mjs --web` y publica únicamente `web-dist`. El build web arranca con tipografías del sistema. En **Fuentes locales** carga las fuentes autorizadas desde tu dispositivo antes de componer. IndexedDB conserva las fuentes por dispositivo, navegador y origen. Olvidar fuentes elimina estos datos. Si el almacenamiento falla quedan disponibles solo durante la sesión. Un HTML abierto fuera de Vercel usa otro origen. Los medios añadidos sí se guardan en el editable. La compilación local completa sigue separada.
 
 ## Inicio local
 
-Con Node instalado, coloca las cinco fuentes locales en las rutas de `app/style.css`. Agrega la imagen de referencia si quieres reproducir Popsada completa. Compila y sirve el resultado desde la carpeta 2026.
+Con Node instalado, coloca las seis fuentes locales en las rutas de `app/style.css`. Compila y sirve el resultado desde la carpeta 2026.
 
 ```sh
 node scripts/build.mjs
@@ -27,7 +27,7 @@ Abre http://127.0.0.1:8716/ y recarga después de cada compilación. Git contien
 
 ## Dos formas de empezar
 
-**Crear rápido** pide título, fecha, horario, DJs y Dolls. Separa los nombres con comas y deja vacíos los grupos opcionales. Al terminar reemplaza el carrusel actual. Deshacer recupera el anterior mientras la pestaña siga abierta. En móvil pasa directamente a Salida.
+**Nuevo** pide título, fecha, horario, DJs y Dolls. Separa los nombres con comas y deja vacíos los grupos opcionales. Al terminar reemplaza el carrusel actual. Deshacer recupera el anterior mientras la pestaña siga abierta. En móvil pasa directamente a Salida.
 
 **Edición manual** abre Popsada. Selecciona un bloque en el flyer para duplicarlo, eliminarlo o cambiar su tamaño. Las copias de títulos y horarios se editan por separado. La fecha sigue siendo común.
 
@@ -35,9 +35,9 @@ Abre http://127.0.0.1:8716/ y recarga después de cada compilación. Git contien
 
 - Brief inicial: disponible.
 - Prototipo local de Popsada con dos slides. Abrir `dist/index.html` después de compilar con `node scripts/build.mjs` desde esta carpeta.
-- Elegir slide, editar campos, agregar cada persona por separado y arrastrar bloques. La fecha y el tono se comparten. Título y horario se vinculan por defecto. Desactiva la vinculación para personalizarlos por slide. Usa Guardar antes de recargar y abre el HTML descargado para seguir editando. La copia incluye las fuentes y los medios, mantenla en local.
+- Elegir slide, editar campos, agregar cada persona por separado y arrastrar bloques. La fecha y el tono se comparten. Título y horario se vinculan por defecto. Desactiva la vinculación para personalizarlos por slide. Usa Guardar antes de recargar y abre el HTML descargado para seguir editando. La copia local incluye las fuentes y los medios, mantenla en local.
 - El PNG toma el slide activo a 1080 × 1920 o su recorte central a 1080 × 1440. El PNG conserva el fotograma actual. Si hay video visible, Video graba el slide activo en tiempo real y sin audio, desde el inicio hasta la duración del clip más largo. Mantén la pestaña activa. Se intenta MP4 y se permite WebM si el navegador lo requiere.
-- Los archivos en public/fonts y el recorte opcional public/assets/popsada-local.jpg son locales. Las rutas exactas están en app/style.css. El HTML generado incluye fuentes de prueba y se mantiene fuera de Git.
+- Los archivos en public/fonts son locales. Las rutas exactas están en app/style.css. El HTML generado incluye fuentes de prueba y se mantiene fuera de Git.
 
 ## Tipografía y orden del carrusel
 
@@ -50,7 +50,7 @@ Las flechas a los lados de los números mueven el slide seleccionado junto con s
 ## Pruebas de composición
 
 - La retícula fija de 40 px atraviesa el carrusel. Arrastra un elemento sobre la unión para repartirlo entre dos PNG. Las flechas lo mueven una celda.
-- Cada etiqueta tiene una opción para mover el grupo. Enter separa dos líneas y Segundo nombre cambia el tratamiento de la segunda parte. Los tags vinculados usan Suisse Bold y empiezan en 20 px por renglón.
+- Cada etiqueta tiene una opción para mover el grupo. Enter separa dos líneas. Unir al anterior en tags combina dos bloques en el tag del grupo. Los tags vinculados usan Suisse Bold y empiezan en 20 px por renglón.
 - Sube una imagen o video como bloque o fondo común. El semitono es obligatorio, con puntos de 4 a 40 px. Cada capa se compone en Diferencia. Las muestras de tinta anticipan el resultado sobre el color base, antes de superponer otros bloques.
 - Doble clic en un medio para encuadrar y Escape para salir. Pausa antes de exportar varios slides para conservar el mismo fotograma.
 
@@ -59,7 +59,7 @@ Las flechas a los lados de los números mueven el slide seleccionado junto con s
 - Talento agrupa HostedBy, OnDecks, TheDolls y Gogos. Abre Logos para agregar instancias independientes de CLNDSTN en Sofachrome.
 - El nombre usa los bloques Fecha visibles del carrusel en orden cronológico. Duplica Fecha y edita la copia para añadir otra fecha. Se omiten días repetidos y se usa la semana ISO del primero. Si no hay fechas visibles se usa la fecha principal.
 - El HTML guarda el carrusel entero. PNG y video exportan un solo slide. Story y Post usan el mismo nombre base.
-- En móvil, toca un elemento del flyer para editar el bloque. Las pestañas inferiores separan Contenido, Bloque, Color y Salida. La vista previa local en 127.0.0.1 solo funciona en la máquina donde corre el servidor.
+- En móvil, toca un elemento del flyer para editar el bloque. Las pestañas inferiores separan Contenido, Bloque y Salida. La vista previa local en 127.0.0.1 solo funciona en la máquina donde corre el servidor.
 
 ## Estructura
 
