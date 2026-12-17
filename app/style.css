@@ -5,7 +5,7 @@
 @font-face{font-family:Cardinal;src:url('../public/fonts/Cardinal Photo/CardinalPhoto-Light-Trial.otf')}
 @font-face{font-family:Skrappa;src:url('../public/fonts/WT Skrappa/WTSkrappaTRIAL-NarrowTight.otf')}
 @font-face{font-family:Sofa;src:url('../public/fonts/Sofachrome W05 Light/Sofachrome W05 Light.woff2')}
-*{box-sizing:border-box}body{margin:0;background:#19191b;color:#f5f5f6;font:1rem system-ui;--lime:#dfff58;--line:#37373a;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:#19191b;color:#f5f5f6;font:1rem system-ui;--lime:#ff713e;--line:#37373a;color-scheme:dark}
 header,footer,.bar,.add,#pages,h2,.row{display:flex;align-items:center;gap:8px}
 header{height:64px;padding:0 20px;border-bottom:1px solid var(--line)}strong{font:1rem Sofa,Arial;color:var(--lime);margin-right:12px}small,#status{color:#aaaab1;font-size:.8125rem}.space{flex:1}
 button,select,input,textarea{font:inherit;font-size:.875rem;color:inherit;min-width:0;border:1px solid #414144;background:#272729;border-radius:6px;padding:8px;max-width:100%}
@@ -57,9 +57,6 @@ textarea{display:block;width:100%;resize:vertical;margin-top:5px;line-height:1.2
 .sheet.framing{cursor:move}.framing .box{outline:2px dashed var(--lime)}
 #bg button,#options button{margin:2px 2px 4px 0}
 #fields h2{margin:12px 0;padding-top:12px}
-#fields .group{display:flex;align-items:center;justify-content:space-between;margin-bottom:9px}
-#fields .group label{margin:0}
-#fields .group button{padding:5px}
 #options label{margin-top:8px}
 [hidden]{display:none!important}
 @media(min-width:521px) and (max-width:729px){
@@ -79,8 +76,6 @@ textarea{display:block;width:100%;resize:vertical;margin-top:5px;line-height:1.2
  header{height:54px;padding:0 10px}
  aside{padding:0 9px 18px}
  h2{font-size:14px;flex-wrap:wrap;margin:12px 0}
- #fields .group{gap:3px}
- #fields .group button,aside button{font-size:12px;padding:5px}
  .field,label{font-size:13px}
  .row{gap:4px}
  .bar,footer{gap:4px;padding:8px}
@@ -89,3 +84,64 @@ textarea{display:block;width:100%;resize:vertical;margin-top:5px;line-height:1.2
  #palette{height:26px}
 }
 .field{overflow-wrap:anywhere}
+.talent{border-top:1px solid var(--line)}
+.talent summary{display:flex;align-items:center;gap:8px;list-style:none;cursor:pointer;padding:11px 2px;font-size:.875rem;font-weight:550}
+.talent summary::-webkit-details-marker{display:none}
+.talent summary:before{content:'';width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);margin:0 3px}
+.talent[open] summary{color:var(--lime)}
+.talent[open] summary:before{transform:rotate(45deg)}
+.talent summary small{margin-left:auto;font-variant-numeric:tabular-nums}
+.talentBody{padding:4px 0 6px 10px;border-left:1px solid var(--line);margin:0 0 10px 5px}
+.talentBody .field,.talentBody label{margin-bottom:9px}
+.talentBody button{width:100%}
+#options .steps .current{color:var(--lime);font-weight:600}
+#tabs{display:none}
+body{background:#1c1d1e;--line:#393a3b}
+header{background:#151617}
+header strong{letter-spacing:.03em}
+#fields h2,#chosen,#colors h2{font:600 12px/1.35 system-ui;letter-spacing:.07em;text-transform:uppercase}
+#chosen{color:var(--lime);padding-top:14px;border-top:1px solid var(--line)}
+.fileLabel{display:block;font:12px/1.5 ui-monospace,monospace;overflow-wrap:anywhere;margin:6px 0 12px;color:#ddd}
+.days{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin-bottom:10px}
+.days button{padding:6px 2px}
+#recording{border-radius:12px;max-width:min(400px,90vw);border:1px solid var(--line);background:#1c1d1e;color:white}
+#recording::backdrop{background:#000a}
+progress{width:100%;accent-color:var(--lime)}
+#options label{margin:14px 0 6px}
+#options .presets{display:flex;gap:6px;margin-bottom:14px}
+#options .presets button{flex:1;padding:5px 0;font-size:12px}
+#options .presets button[aria-pressed=true]{border-color:var(--lime);color:var(--lime)}
+#options details{margin:12px 0}
+#options summary{cursor:pointer;font-size:14px}
+#tabs button{flex:1;min-height:44px;background:none;border:0;font-size:13px;padding:4px}
+#tabs button[aria-pressed=true]{color:var(--lime);box-shadow:inset 0 2px var(--lime)}
+@media(max-width:729px){
+ body header{height:48px;padding:6px 12px;flex-wrap:nowrap}
+ header strong{width:auto;font-size:13px}
+ header .space{display:block}
+ header #format,header #export,header #movie,header #save{display:none}
+ main{display:grid;overflow:hidden;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,55%) minmax(0,1fr) auto}
+ main section{grid-area:1/1;height:auto;position:relative;min-height:0}
+ main aside,main aside+aside{grid-area:2/1;height:auto;padding:0 16px 24px;overflow:auto}
+ main nav#tabs{display:flex;grid-area:3/1;background:#121314;padding-bottom:env(safe-area-inset-bottom)}
+ body:not([data-panel="content"]) #content,body[data-panel="content"] #inspector,body:not([data-panel="colors"]) #colors,body:not([data-panel="block"]) #block,body:not([data-panel="output"]) #mobileOutput{display:none}
+ #mobileOutput button,#mobileOutput select{width:100%;margin:5px 0;min-height:44px}
+ #status{height:27px;min-height:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;padding:2px 10px;font-size:11px}
+ .bar,footer{padding:4px 8px;gap:4px}
+ footer{flex-wrap:nowrap;overflow-x:auto;justify-content:safe center}
+ #pages{flex-wrap:nowrap;gap:4px}
+ footer button,.bar button{min-height:34px;flex-shrink:0;padding:5px 7px}
+ .talent summary{min-height:46px}
+ #fields .field{padding:4px 0}
+ #options input[type=range]{height:32px}
+ #options .presets button{min-height:38px}
+ input[type=checkbox]{width:17px;height:17px;vertical-align:-3px}
+}
+@media(max-width:729px) and (max-height:560px){main{grid-template-rows:minmax(0,40%) minmax(0,1fr) auto}#status{display:none}}
+@media(min-width:730px){#mobileOutput{display:none}header{gap:6px}header button{white-space:nowrap}}
+.fileSettings summary{cursor:pointer;font-size:14px;margin:8px 0;color:#ddd}
+.days button{font-size:12px}
+#options .steps{display:none}
+#inspector .fileLabel{font-size:13px}
+#fields .fileLabel{font-size:11px}
+#fields h2{margin-top:16px}

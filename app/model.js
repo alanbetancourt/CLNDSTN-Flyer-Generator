@@ -50,7 +50,7 @@ const initial={linked:true,hue:0,bg:0,date:'2026-12-19',pages:[
  person('dolls','Narcisa',200,880,680,200,'Cardinal',0,3),
  person('dolls','Amanda',40,1080,1000,200,'Suisse',0,-1),
  person('dolls','La Necia',120,1280,840,200,'Cardinal',0,2),
- layer('brand','CLNDSTN',80,1560,960,80,'Sofa',3,0,{extendPaper:true}),
+ layer('brand','CLNDSTN',80,1560,960,80,'Sofa',3,0,{highlightH:360}),
  layer('note','TheDolls',440,1520,200,20,'Suisse',0)]}]}
 function caption(p,key){return p.layers.find(l=>l.group===key)}
 Object.assign(caption(initial.pages[0],'dj'),{visible:true,x:520,y:1280})
