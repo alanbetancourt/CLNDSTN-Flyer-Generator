@@ -186,7 +186,7 @@ function paint(c,l,p){
  // The frame clips the centered artwork without stretching it.
  const rx=l.diameter/2,ry=rx*.75
  c.translate(w/2,h/2)
- c.strokeStyle=color(ink);c.lineWidth=Math.max(1,l.diameter/480)
+ c.strokeStyle=color(ink);c.lineWidth=1 // One output pixel at every diameter and crop.
  c.beginPath()
  for(let i=0;i<48;i++){
  const a=i*Math.PI/24
