@@ -35,7 +35,7 @@ function drawText(c,text,font,x,y,w,h,ink,paper=-1,level=null){
  c.fontKerning='normal'
  const cap=c.measureText('H').actualBoundingBoxAscent||700
  const k=h/cap
- const amount=trackingSteps[font][level??defaultLevel(font,h)]
+ const amount=level==='zero'?0:trackingSteps[font][level??defaultLevel(font,h)]
  const nativeSpacing='letterSpacing' in c
  if(nativeSpacing)c.letterSpacing=amount+'px'
  const m=c.measureText(text)
@@ -104,7 +104,7 @@ function typeset(c,l,p){
  l.text.split('|').forEach((col,i)=>col.split('\n').forEach((line,j)=>drawText(c,line,font,i*w/2,j*cap,w/2,cap,ink,-1,tracking)))
  return
  }
- rowsFor(l,p).forEach((row,i)=>drawText(c,row,font,0,i*cap,w,i&&l.secondary==='small'?cap/4:cap,ink,-1,tracking))
+ rowsFor(l,p).forEach((row,i)=>drawText(c,row,font,0,i*cap,w,i&&l.secondary==='small'?cap/4:cap,ink,-1,key==='mark'?'zero':tracking))
 }
 function mediaSize(l){
  const a=assets.get(l.id),iw=a?.videoWidth||a?.naturalWidth,ih=a?.videoHeight||a?.naturalHeight
@@ -308,6 +308,7 @@ function redraw(){
 }
 function fit(){
  const stage=$('stage'),height=1920-2*crop()
+ $('dimensions').textContent='1080 × '+height
  scale=mag*Math.max(.07,Math.min((stage.clientWidth-42)/(1080*state.pages.length),(stage.clientHeight-42)/height))
  document.querySelectorAll('.sheet').forEach(el=>{el.style.width=1080*scale+'px';el.style.height=height*scale+'px'})
  $('zoom').textContent=Math.round(scale*100)+'%'
@@ -321,7 +322,7 @@ function buttons(){$('undo').disabled=!historyBack.length;$('redo').disabled=!fu
 function travel(from,to){
  if(!from.length)return
  to.push(structuredClone({state,page,selected}))
- ;({state,page,selected}=from.pop());refresh()
+ ;({state,page,selected}=from.pop());refresh();message(from===historyBack?'Cambio deshecho.':'Cambio restaurado.')
 }
 function node(parent,tag,text='',cls=''){
  const n=document.createElement(tag);n.className=cls;n.textContent=text;parent.append(n);return n
@@ -338,7 +339,8 @@ function colors(parent,value,change){
  for(let i=0;i<6;i++){
  const b=action(row,i<0?'×':'',()=>{checkpoint();change(i);controls();redraw()})
  b.title=i<0?'Transparente':'Color '+(i+1)
- b.style.cssText='padding:0;height:26px;background:'+(parent===$('bg')?color(i):swatch(i))+(i===value?';outline:2px solid white':'')
+ b.style.cssText='padding:0;height:26px;background:'+(parent===$('bg')?color(i):swatch(i))
+ b.setAttribute('aria-pressed',i===value)
  }
 }
 function trackingSlider(parent,l,font,key,title){
@@ -392,7 +394,8 @@ function controls(){
  }
  const el=$('options'),l=item()
  if(framing!==l)framing=null
- el.syncWidth=null;el.replaceChildren();$('chosen').textContent=selected===-2?'Fondo común':l?labels[l.key]:'Selecciona un bloque'
+ el.syncWidth=null;el.replaceChildren();$('chosen').textContent=selected===-2?'Fondo común':l?.locked?'Marca fija · solo visibilidad':l?labels[l.key]:'Selecciona un bloque'
+ $('empty').hidden=!!l
  if(!l||l.locked)return
  if(l.key==='media'){
  action(el,'Reemplazar archivo',()=>pick(l))
@@ -641,7 +644,7 @@ function refresh(){
 }
 function syncSelection(){
  mobileTools();updateOutput()
- if(item()&&matchMedia('(max-width:729px)').matches)panel('block')
+ if(item()&&matchMedia('(max-width:880px)').matches)panel('block')
  orderButtons()
  $('number').textContent=(page+1)+' / '+state.pages.length
  $('count').textContent='Slide '+(page+1)
@@ -802,13 +805,14 @@ for(const b of $('tabs').children)b.onclick=()=>panel(b.dataset.tab)
 panel('content')
 function mobileTools(){
  const out=$('mobileOutput');out.replaceChildren()
- node(out,'h2','Guardar y exportar')
+ node(out,'h2','Exportar slide '+(page+1))
  fileSettings(out)
  const select=$('format').cloneNode(true);select.id='mobileFormat';select.value=$('format').value
  select.onchange=()=>{$('format').value=select.value;refresh()}
  out.append(select)
  for(const [id,title] of [['export','Exportar PNG'],['movie','Exportar video'],['save','Guardar editable']]){
  const btn=action(out,title,()=>$(id).click());btn.id='mobile'+id;btn.className=id==='export'?'accent':''
+ if(id!=='save')out.insertBefore(btn,out.querySelector('.fileSettings'))
  }
 }
 function videos(){
@@ -901,7 +905,7 @@ if(draft){
  }
 }
 document.addEventListener('keydown',e=>{
- if(exporting)return
+ if(exporting||$('wizard').open)return
  if(e.key==='Escape'){framing=null;if(selected===-2)selected=-1;refresh();return}
  if(e.target.matches('input,select,textarea'))return
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){
@@ -913,6 +917,78 @@ document.addEventListener('keydown',e=>{
  e.preventDefault();checkpoint()
  position(l,l.x+move[0],l.y+move[1]);transfer();refresh()
 })
+
+// A quick draft uses the same editable layers and undo stack as the studio.
+const questions=[
+ ['¿Cómo se llama la fiesta?','Ej. Popsada','El título aparecerá en todos los slides.'],
+ ['¿Qué día es?','','La fecha define la semana y el nombre del archivo.'],
+ ['¿A qué hora empieza?','9PM - Cierre','Puedes incluir la hora de cierre.'],
+ ['¿Quién toca?','Nombre del DJ','Separa los nombres con comas o salta este paso.'],
+ ['¿Quiénes son las Dolls?','Hunter, Halley…','Separa los nombres con comas. Puedes saltar este paso.']
+]
+let answers,step
+const answer=$('answer')
+function showQuestion(){
+ const [question,example,hint]=questions[step]
+ $('step').textContent='CREAR RÁPIDO   /   '+(step+1)+' DE '+questions.length
+ $('question').textContent=question
+ answer.type=step===1?'date':'text'
+ answer.required=step<3
+ answer.placeholder=example
+ answer.value=answers[step]
+ $('hint').textContent=hint
+ $('back').disabled=!step
+ $('next').textContent=step===4?'Crear flyer':'Siguiente'
+ answer.focus()
+ if(step!==1)answer.select()
+}
+$('guide').onclick=()=>{
+ answers=['',draft||historyBack.length||state.date!==initial.date?state.date:new Date().toLocaleDateString('sv-SE'),'9PM - Cierre','',''];step=0
+ $('wizard').showModal();showQuestion()
+}
+$('closeWizard').onclick=()=>$('wizard').close()
+$('back').onclick=()=>{answers[step--]=answer.value;showQuestion()}
+$('setup').onsubmit=e=>{
+ e.preventDefault()
+ if(step<3&&!answer.value.trim())return answer.focus()
+ answers[step]=answer.value.trim()
+ if(step<4){step++;showQuestion();return}
+ const [title,date,hours,djs,dolls]=answers
+ const pages=[blank()]
+ const cover=pages[0]
+ Object.assign(cover.layers.find(l=>l.key==='title'),{text:title,visible:true,y:560})
+ cover.layers.push(star(560,880,480,4),star(40,1280,480,2),star(560,-160,480,0))
+ for(const [key,list] of [['dj',djs],['dolls',dolls]]){
+ const names=list.split(',').map(v=>v.trim()).filter(Boolean)
+ const size=key==='dj'?3:5
+ for(let i=0;i<names.length;i+=size){
+ const p=key==='dj'&&!i?cover:blank()
+ if(p!==cover){
+ pages.push(p)
+ Object.assign(p.layers.find(l=>l.key==='title'),{text:title,visible:true,y:240,x:40,h:160,w:480})
+ Object.assign(p.layers.find(l=>l.key==='echo'&&l.source==='date'),{x:560})
+ Object.assign(p.layers.find(l=>l.key==='hours'),{x:680})
+ p.layers.push(star(560,1360,480,-1),layer('brand','CLNDSTN',80,1560,960,80,'Sofa',3,0))
+ }
+ const y=p===cover?1000:560
+ Object.assign(caption(p,key),{x:80,y:y-40,visible:true})
+ names.slice(i,i+size).forEach((name,j)=>p.layers.push(person(key,name,80,y+j*200,920,160,j%2?'Suisse':'Cardinal',j%2?4:2,j%2?-1:0)))
+ }
+ }
+ for(const p of pages)p.layers.find(l=>l.key==='hours').text=hours
+ for(const p of pages)for(const l of p.layers){
+ if(!['title','dj','dolls','hours'].includes(l.key))continue
+ while(capHeight(l)>20&&minWidth(l,p)>l.w)l.cap=capHeight(l)-20
+ }
+ checkpoint()
+ state={linked:true,date,pages,hue:state.hue,bg:state.bg}
+ page=0;selected=-1;mag=1
+ $('wizard').close();refresh()
+ panel(matchMedia('(max-width:880px)').matches?'output':'content')
+ $('content').scrollTop=0
+ message('Flyer listo. Deshacer recupera el proyecto anterior.')
+}
+
 new ResizeObserver(fit).observe($('stage'))
 sample.onload=redraw
 sample.onerror=()=>message('Falta el recorte de referencia local.')
