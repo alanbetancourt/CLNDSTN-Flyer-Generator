@@ -35,7 +35,7 @@ function drawText(c,text,font,x,y,w,h,ink,paper=-1,level=null){
  c.fontKerning='normal'
  const cap=c.measureText('H').actualBoundingBoxAscent||700
  const k=h/cap
- const amount=level==='zero'?0:trackingSteps[font][level??defaultLevel(font,h)]
+ const amount=level==='mark'?50:trackingSteps[font][level??defaultLevel(font,h)]
  const nativeSpacing='letterSpacing' in c
  if(nativeSpacing)c.letterSpacing=amount+'px'
  const m=c.measureText(text)
@@ -74,7 +74,7 @@ function renderType(c,l,p){
  c.save();c.translate(0,(height-textHeight(l,p))*(l.alignY||0)/100)
  alignment=l.alignX||0
  if(l.key==='date'){
- const [day,num]=dateParts(state.date)
+ const [day,num]=dateParts(l.date||state.date)
  drawText(c,day,l.font,0,0,l.w*.66,cap,l.ink,-1,l.tracking)
  drawText(c,num,'Extra',l.w*.66,0,l.w*.34,cap,0,2,l.numberTracking)
  }else typeset(c,l,p)
@@ -83,7 +83,7 @@ function renderType(c,l,p){
 function annotation(l,p){
  const key=l.source
  if(key==='date'){
- const [day,,label]=dateParts(state.date)
+ const [day,,label]=dateParts(p.layers.find(a=>a.key==='date'&&a.visible)?.date||state.date)
  return l.lines===2?label.replace(day+' ',day+'\n'):label
  }
  let values=p.layers.filter(a=>a.key===key&&a.text.trim())
@@ -104,7 +104,7 @@ function typeset(c,l,p){
  l.text.split('|').forEach((col,i)=>col.split('\n').forEach((line,j)=>drawText(c,line,font,i*w/2,j*cap,w/2,cap,ink,-1,tracking)))
  return
  }
- rowsFor(l,p).forEach((row,i)=>drawText(c,row,font,0,i*cap,w,i&&l.secondary==='small'?cap/4:cap,ink,-1,key==='mark'?'zero':tracking))
+ rowsFor(l,p).forEach((row,i)=>drawText(c,row,font,0,i*cap,w,i&&l.secondary==='small'?cap/4:cap,ink,-1,key==='mark'?'mark':tracking))
 }
 function mediaSize(l){
  const a=assets.get(l.id),iw=a?.videoWidth||a?.naturalWidth,ih=a?.videoHeight||a?.naturalHeight
@@ -165,7 +165,8 @@ function paint(c,l,p){
  if(l.shape==='ellipse')c.ellipse(w/2,h/2,w/2,h/2,0,0,Math.PI*2)
  else c.rect(0,0,w,h)
  c.clip()
- if(key==='media')drawMedia(c,l)
+ if(key==='fx')paintGraphic(c,l)
+ else if(key==='media')drawMedia(c,l)
  else if(key==='rect'){
  c.fillStyle=color(ink);c.fillRect(0,0,w,h)
  }else if(key==='star'){
@@ -390,10 +391,12 @@ function highlight(l){
  l.paper=choices[Math.floor(Math.random()*choices.length)]??1;l.last=undefined
 }
 function blockActions(el,l){
+ toggle(el,'Fijar en variaciones',!!l.pinned,v=>l.pinned=v)
  const row=node(el,'div','','row')
  action(row,'Duplicar',()=>{
  const copy=structuredClone(l)
- copy.copy=true;copy.visible=true
+ if(copy.key==='date')copy.date=l.date||state.date
+ copy.pinned=false;copy.copy=true;copy.visible=true
  copy.x=clamp(l.x+40,0,1000)
  copy.y=clamp(l.y+40,crop(),1840-crop())
  insert(copy)
@@ -450,6 +453,7 @@ function controls(){
  if(assets.get(l.id)?.videoWidth)action(el,paused?'Reproducir videos':'Pausar videos',()=>{paused=!paused;updatePlayback();controls()})
  }
  if(l.key==='star'||l.key==='rect')ornamentControls(el,l)
+ if(l.key==='fx')effectControls(el,l)
  if(l.font)typeControls(el,l)
  if(l.key==='caption')toggle(el,'Mover con el grupo',!!l.moveGroup,v=>l.moveGroup=v)
  if(l.key==='place')dropdown(el,'Dirección',{0:'1 · Calle primero',1:'2 · Club primero',2:'3 · Dos columnas'},l.format,v=>{l.format=+v;l.text=addresses[v]})
@@ -460,13 +464,13 @@ function controls(){
  dropdown(el,'Tipografía',options,l.font,v=>{l.font=v;l.tracking=null;controls()})
  if(groups[l.key])dropdown(el,'Segundo nombre',{normal:'Normal',small:'Más pequeño',hide:'Oculto'},l.secondary,v=>l.secondary=v)
  }
- el.updateLevel=l.font?trackingSlider(el,l,l.font,'tracking','Tracking'):null
+ el.updateLevel=l.font&&l.key!=='mark'?trackingSlider(el,l,l.font,'tracking','Tracking'):null
  if(l.key==='date')trackingSlider(el,l,'Extra','numberTracking','Tracking del número')
  node(el,'small',l.key==='media'?'Tinta del punto':'Tinta');colors(el,l.ink,v=>{if(l.paper===v)l.paper=l.ink;l.ink=v})
  if(l.key==='media'){
  node(el,'small','Tinta del fondo');colors(el,l.paper,v=>{if(l.ink===v)l.ink=l.paper;l.paper=v})
  action(el,'Intercambiar tintas',()=>{checkpoint();[l.ink,l.paper]=[l.paper,l.ink];controls();redraw()})
- }else if(l.key!=='rect'){
+ }else if(l.key!=='rect'&&l.key!=='fx'){
  toggle(el,'Highlight',l.paper>=0,on=>{if(on){highlight(l);if(l.font){l.highlightW=0;l.highlightH=0}}else{l.last=l.paper;l.paper=-1}})
  if(l.paper>=0){
  colors(el,l.paper,v=>l.paper=v)
@@ -495,16 +499,20 @@ function fields(){
  const check=node(row,'input');check.type='checkbox';check.checked=l.visible;check.ariaLabel=(l.key==='echo'?'Mostrar tag ':'Mostrar ')+title
  check.onchange=()=>{checkpoint();l.visible=check.checked;updatePlayback();updateOutput();choose()}
  node(row,'span',title+(l.copy?' · copia':'')).onclick=choose
- if(l.locked||l.key==='brand'||!l.font||['echo','caption','place'].includes(l.key))return
+ if(l.locked||l.key==='mark'||l.key==='brand'||!l.font||['echo','caption','place'].includes(l.key))return
  const input=node(row,l.key==='date'?'input':'textarea')
- if(l.key==='date'){input.type='date';input.onblur=()=>input.value=state.date}
- input.value=l.key==='date'?state.date:l.text
- input.rows=input.value.includes('\n')?2:1;input.ariaLabel=groups[l.key]?labels[l.key]+' '+title:title;input.placeholder=l.key==='note'?'Escribir tag':'Escribir nombre'
+ if(l.key==='date'){input.type='date';input.onblur=()=>input.value=l.date||state.date}
+ input.value=l.key==='date'?(l.date||state.date):l.text
+ input.rows=input.value.includes('\n')?2:1;input.ariaLabel=groups[l.key]?labels[l.key]+' '+title:title+(l.copy?' · copia':'');input.placeholder=l.key==='note'?'Escribir tag':'Escribir nombre'
  let started=false;input.onfocus=()=>{choose();started=false}
  input.oninput=()=>{
  if(l.key==='date'&&!input.value)return
  if(!started){checkpoint();started=true}
- if(l.key==='date'){state.date=input.value;state.days=[];mobileTools();updateOutput();const settings=parent.querySelector('.fileSettings');if(settings){const temp=document.createElement('div');fileSettings(temp);settings.replaceWith(temp.firstChild)}}
+ if(l.key==='date'){
+ if(l.copy)l.date=input.value
+ else state.date=input.value
+ updateOutput()
+ }
  else{
  l.text=input.value.split('\n').slice(0,2).join('\n')
  if(l.text!==input.value)input.value=l.text
@@ -584,6 +592,13 @@ function fields(){
  for(const key of ['star','rect'])action(addOrnament,'+ '+labels[key],()=>{
  const n=ornaments.length,x=80+(n%5)*160,y=400+(Math.floor(n/5)%7)*160
  insert(key==='star'?star(x,y,240,-1):layer('rect','Rectángulo',x,y,320,160,'',3))
+ panel('block')
+ })
+ node(parent,'h2','Gráficos generativos')
+ layers.filter(l=>l.key==='fx').forEach(l=>field(l,effects[l.kind]))
+ const fx=node(parent,'div','','compact')
+ for(const [key,name] of Object.entries(effects))action(fx,'+ '+name,()=>{
+ insert(graphic(key,80,640,920,640,Math.floor(Math.random()*999999)))
  panel('block')
  })
  node(parent,'h2','Imágenes y videos')
@@ -739,7 +754,9 @@ function updatePlayback(){
 }
 let lastFrame=0
 function animate(t){
- if(!exporting&&activeVideos.size&&t-lastFrame>=40){lastFrame=t;redraw()}
+ if(!exporting&&!paused&&!document.hidden&&t-lastFrame>=40&&(activeVideos.size||state.pages.some(p=>p.layers.some(l=>l.visible&&l.motion)))){
+ motionTime=(motionTime+Math.min(100,t-lastFrame)/1000)%6;lastFrame=t;redraw()
+ }
  requestAnimationFrame(animate)
 }
 requestAnimationFrame(animate)
@@ -801,14 +818,15 @@ $('save').onclick=async()=>{
  snapshot.media[id]=typeof f==='string'?f:await dataURL(f)
  }
  const copy=document.documentElement.cloneNode(true)
- for(const id of ['mobileOutput','strip','pages','options','fields','palette','bg','status'])copy.querySelector('#'+id).replaceChildren()
+ copy.querySelectorAll('#fontPanel label').forEach(n=>n.remove())
+ for(const id of ['choices','mobileOutput','strip','pages','options','fields','palette','bg','status'])copy.querySelector('#'+id).replaceChildren()
  copy.querySelector('#save').disabled=false
  copy.querySelector('#draft').textContent=JSON.stringify(snapshot).replaceAll('<','\\u003c')
  const a=document.createElement('a')
  a.href=URL.createObjectURL(new Blob(['<!doctype html>',copy.outerHTML],{type:'text/html;charset=utf-8'}))
  a.download=filename(snapshot.state,snapshot.page)+'.html'
  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)
- message('Abre el HTML descargado para seguir editando. Incluye las fuentes y los medios.')
+ message('Abre el HTML descargado para seguir editando. Conserva los medios.')
  }catch{message('No se pudo guardar el proyecto. Prueba con archivos más pequeños.')}
  finally{$('save').disabled=false}
 }
@@ -820,32 +838,16 @@ function weekInfo(iso){
  return {week:String(week).padStart(3,'0'),day}
 }
 function filename(data=state,index=page){
- const {week,day}=weekInfo(data.date)
- const days=[day,...(data.days||[]).filter(i=>i!==day).sort((a,b)=>(a-day+7)%7-(b-day+7)%7)]
- const part=days.length===1?dayNames[day]:days.map(i=>dayNames[i].slice(0,3).toUpperCase()).join('-')
+ const dates=data.pages.flatMap(p=>p.layers.filter(l=>l.visible&&l.key==='date').map(l=>l.date||data.date)).sort()
+ const {week}=weekInfo(dates[0]||data.date)
+ const days=[...new Set((dates.length?dates:[data.date]).map(d=>weekInfo(d).day))]
+ const part=days.length===1?dayNames[days[0]]:days.map(i=>dayNames[i].slice(0,3).toUpperCase()).join('-')
  return 'CLNDSTN_'+week+'_'+part+'_'+String(index+1).padStart(2,'0')
 }
-function fileSettings(parent){
- const wrap=node(parent,'details','','fileSettings')
- node(wrap,'summary','Días del flyer')
- const day=weekInfo(state.date).day
- const row=node(wrap,'div','','days')
- for(let offset=0;offset<7;offset++){
- const i=(day+offset)%7
- const button=action(row,dayNames[i].slice(0,3).toUpperCase(),()=>{
- checkpoint()
- const days=new Set(state.days||[])
- if(days.has(i))days.delete(i);else days.add(i)
- state.days=[...days];button.classList.toggle('active',days.has(i));updateNames()
- })
- button.dataset.day=i;button.disabled=i===day;button.classList.toggle('active',i===day||state.days?.includes(i))
- }
- node(parent,'output',filename(),'fileLabel')
-}
+function fileSettings(parent){node(parent,'output',filename(),'fileLabel')}
 function updateNames(){
  const name=filename()
  for(const n of document.querySelectorAll('.fileLabel'))if(n.textContent!==name)n.textContent=name
- for(const b of document.querySelectorAll('.days button'))b.classList.toggle('active',b.disabled||!!state.days?.includes(+b.dataset.day))
 }
 function panel(name){
  document.body.dataset.panel=name
@@ -863,7 +865,7 @@ function mobileTools(){
  out.append(select)
  for(const [id,title] of [['export','Exportar PNG'],['movie','Exportar video'],['save','Guardar editable']]){
  const btn=action(out,title,()=>$(id).click());btn.id='mobile'+id;btn.className=id==='export'?'accent':''
- if(id!=='save')out.insertBefore(btn,out.querySelector('.fileSettings'))
+ if(id!=='save')out.insertBefore(btn,out.querySelector('.fileLabel'))
  }
 }
 function videos(){
@@ -873,7 +875,7 @@ function videos(){
 }
 function updateOutput(){
  updateNames()
- const hidden=!videos().length
+ const hidden=!videos().length&&!motionOn(page)
  $('movie').hidden=hidden
  if($('mobilemovie'))$('mobilemovie').hidden=hidden
 }
@@ -885,13 +887,13 @@ function downloadBlob(blob,name){
 let exporting=false
 $('movie').onclick=async()=>{
  const clips=videos()
- if(!clips.length||exporting)return
+ if((!clips.length&&!motionOn(page))||exporting)return
  const canvas=document.createElement('canvas'),offset=crop()
  canvas.width=1080;canvas.height=1920-2*offset
  if(!window.MediaRecorder||!canvas.captureStream)return message('Este navegador no admite grabación de video.')
  const type=['video/mp4;codecs=avc1.42E033','video/mp4','video/webm;codecs=vp8','video/webm'].find(t=>MediaRecorder.isTypeSupported(t))
  if(!type)return message('No hay un formato de video compatible.')
- const duration=Math.max(...clips.map(a=>a.duration))
+ const oldTime=motionTime,duration=clips.length?Math.max(...clips.map(a=>a.duration)):6
  if(!Number.isFinite(duration)||duration<=0)return message('Espera a que cargue la duración del video.')
  const dialog=$('recording'),times=clips.map(a=>a.currentTime),previous=paused
  let stream,recorder,cancelled=false,timer
@@ -920,7 +922,7 @@ $('movie').onclick=async()=>{
  recorder.onstop=resolve
  recorder.onerror=reject
  })
- draw(canvas,selectedPage,offset)
+ motionTime=0;draw(canvas,selectedPage,offset)
  await Promise.all(clips.map(a=>a.play()))
  if(cancelled)return
  recorder.start()
@@ -929,7 +931,7 @@ $('movie').onclick=async()=>{
  if(recorder.state!=='recording')return
  const elapsed=(performance.now()-start)/1000
  if(elapsed>=duration){recorder.stop();return}
- draw(canvas,selectedPage,offset)
+ motionTime=elapsed;draw(canvas,selectedPage,offset)
  $('meter').value=elapsed
  $('progress').textContent='Exportando · '+elapsed.toFixed(1)+' / '+duration.toFixed(1)+' s'
  }
@@ -944,7 +946,7 @@ $('movie').onclick=async()=>{
  finally{
  clearInterval(timer);stream?.getTracks().forEach(t=>t.stop())
  clips.forEach((a,i)=>{a.pause();a.currentTime=times[i]})
- dialog.close();exporting=false;paused=previous;updatePlayback();redraw()
+ motionTime=oldTime;dialog.close();exporting=false;paused=previous;updatePlayback();redraw()
  if(cancelled)message('Exportación cancelada.')
  }
 }
@@ -956,7 +958,7 @@ if(draft){
  }
 }
 document.addEventListener('keydown',e=>{
- if(exporting||$('wizard').open)return
+ if(exporting||$('wizard').open||$('variations').open)return
  if(e.key==='Escape'){framing=null;if(selected===-2)selected=-1;refresh();return}
  if(e.target.matches('input,select,textarea'))return
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){
@@ -1040,10 +1042,37 @@ $('setup').onsubmit=e=>{
  message('Flyer listo. Deshacer recupera el proyecto anterior.')
 }
 
+
+// Local file overrides stay in memory and never enter snapshots.
+const localFonts={Skrappa:'Skrappa Tight',Suisse:'Suisse Bold',Cardinal:'Cardinal Light',Sofa:'Sofachrome Light',Extra:'Sofachrome Italic'}
+const loadedFonts=new Map()
+if($('fontPanel')){
+ for(const [family,title] of Object.entries(localFonts)){
+ const label=node($('fontPanel'),'label',title)
+ const input=node(label,'input')
+ input.type='file';input.accept='.otf,.ttf,.woff,.woff2'
+ input.onchange=async()=>{
+ const f=input.files[0];if(!f)return
+ try{
+ const face=await new FontFace(family,await f.arrayBuffer()).load()
+ if(loadedFonts.has(family))document.fonts.delete(loadedFonts.get(family))
+ document.fonts.add(face);loadedFonts.set(family,face)
+ glyphCache.clear();refresh()
+ message(title+' cargada en este dispositivo.')
+ }catch{input.value='';message('No se pudo leer la fuente.')}
+ }
+ }
+}
+
+bindVariations()
 new ResizeObserver(fit).observe($('stage'))
 sample.onload=redraw
 sample.onerror=()=>message('Falta el recorte de referencia local.')
-sample.src='../public/assets/popsada-local.jpg'
+if(!$('fontPanel'))sample.src='../public/assets/popsada-local.jpg'
+else if(!draft){
+ state.pages[0].layers[0]=graphic('orbit',0,800,560,1120,36)
+ for(const p of state.pages)for(const l of p.layers)if(l.font)while(capHeight(l)>20&&minWidth(l,p)>1080-l.x)l.cap=capHeight(l)-20
+}
 refresh()
 Promise.all([...fonts,'Extra'].map(f=>document.fonts.load('200px '+f))).then(()=>{
  glyphCache.clear();redraw();message('Arrastra sobre la retícula de 40 px. Se exporta el slide seleccionado.')

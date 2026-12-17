@@ -13,3 +13,5 @@ public/assets/popsada-local.jpg
 *.ai
 *.sketch
 public/assets/demo-local.mp4
+web-dist/
+.vercel/

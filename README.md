@@ -1,8 +1,18 @@
 # Clandestina Flyer Generator · 2026
 
-Versión 6.1 · Cierre del 17 de diciembre de 2026. Editor interno en HTML, JavaScript y Canvas.
+Versión 7 · Laboratorio generativo 2026. Editor interno en HTML, JavaScript y Canvas.
 
 [Especificación vigente](docs/PRODUCT_SPEC.md) · [Decisiones](docs/DECISIONS.md) · [Cambios y pruebas](docs/RELEASE_6_1.md) · [Recursos](docs/ASSET_INTAKE.md)
+
+## Variaciones y gráficos
+
+En **Contenido → Variaciones** compara Titular, Cartel, Contraste y Ritmo. La semilla reproduce las posiciones con los mismos datos, fuentes y bloqueos. **Fijar en variaciones** protege la geometría de la capa elegida. La selección solo sustituye el slide activo y se puede deshacer. El algoritmo prioriza el recorte de Post, evita cruces entre cajas de texto y penaliza gráficos sobre información clave. Revisa el contraste antes de exportar.
+
+Los tres gráficos de Canvas se pueden ajustar, superponer, convertir en fondo y animar. Sin video de origen, la grabación dura seis segundos. Con video, manda la duración del clip más largo. Pausar afecta a toda la vista previa.
+
+## Vercel
+
+El proyecto conectado a main usa `node scripts/build.mjs --web` y publica únicamente `web-dist`. El build web sustituye la foto por Órbita y arranca con tipografías del sistema. En **Fuentes locales** carga las fuentes autorizadas desde tu dispositivo antes de componer. Solo se conservan en memoria y deben volver a cargarse al reabrir el HTML web. Los medios añadidos sí se guardan en el editable. La compilación local completa sigue separada.
 
 ## Inicio local
 
@@ -33,7 +43,7 @@ Abre http://127.0.0.1:8716/ y recarga después de cada compilación. Git contien
 
 La altura de cada renglón va de la línea base a la parte superior de la H mayúscula. Los acentos y descendientes pueden sobresalir. El tracking se expresa en milésimas de em, con niveles 0 a 4. El logo usa mayor separación por defecto al reducir la altura. La elección manual prevalece hasta cambiar la fuente.
 
-El highlight empieza con el ancho de la línea más larga, redondeado al píxel superior, y la altura de los renglones. Crece y se reduce al editar. Puedes ampliar cada eje y usar **Ajustar al texto** para restablecer ambos. Todos los textos editables tienen altura de mayúsculas por renglón y accesos de 20, 40 y 80 px. Activa Highlight para ajustar el alto de la caja y la alineación horizontal y vertical dentro de ella. La marca CLNDSTN® permanece fija.
+El highlight empieza con el ancho de la línea más larga, redondeado al píxel superior, y la altura de los renglones. Crece y se reduce al editar. Puedes ampliar cada eje y usar **Ajustar al texto** para restablecer ambos. Todos los textos editables tienen altura de mayúsculas por renglón y accesos de 20, 40 y 80 px. Activa Highlight para ajustar el alto de la caja y la alineación horizontal y vertical dentro de ella. La marca CLNDSTN® se puede mover y tiene tracking +50 en milésimas de em.
 
 Las flechas a los lados de los números mueven el slide seleccionado junto con sus capas. Los bloques que cruzan una unión viajan con el slide que los contiene. El fondo continuo conserva su posición. Deshacer y Rehacer admiten los cambios de orden.
 
@@ -47,7 +57,7 @@ Las flechas a los lados de los números mueven el slide seleccionado junto con s
 ## Contenido y salida
 
 - Talento agrupa HostedBy, OnDecks, TheDolls y Gogos. Abre Logos para agregar instancias independientes de CLNDSTN en Sofachrome.
-- El nombre de HTML, PNG y video usa la semana ISO de la fecha principal y la posición actual del slide. Ejemplo de un solo día, `CLNDSTN_052_Sabado_01.png`. En Días del flyer, añade días para nombres como `CLNDSTN_048_JUE-VIE_02.png`. Cambiar la fecha reinicia los días adicionales. La selección afecta al nombre de archivo. La fecha impresa sigue siendo la principal.
+- El nombre usa los bloques Fecha visibles del carrusel en orden cronológico. Duplica Fecha y edita la copia para añadir otra fecha. Se omiten días repetidos y se usa la semana ISO del primero. Si no hay fechas visibles se usa la fecha principal.
 - El HTML guarda el carrusel entero. PNG y video exportan un solo slide. Story y Post usan el mismo nombre base.
 - En móvil, toca un elemento del flyer para editar el bloque. Las pestañas inferiores separan Contenido, Bloque, Color y Salida. La vista previa local en 127.0.0.1 solo funciona en la máquina donde corre el servidor.
 

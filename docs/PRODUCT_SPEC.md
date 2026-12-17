@@ -1,4 +1,4 @@
-# Flyer Studio 2026 · Especificación vigente en 6.1
+# Flyer Studio 2026 · Especificación de la versión 7
 
 ## Alcance
 
@@ -9,8 +9,8 @@ Herramienta interna de Clandestina para producir un carrusel por evento. La fami
 - Escritorio presenta Contenido y el inspector junto al lienzo. Hasta 880 px de ancho se usan las pestañas Contenido, Bloque, Color y Salida.
 - Datos básicos incluyen título, fecha, horario y dirección en tres formatos. Solo el título principal y el horario principal se vinculan opcionalmente entre slides.
 - Talento organiza HostedBy, OnDecks, TheDolls y Gogos. Cada persona tiene su propio bloque. Los nombres admiten dos líneas y un segundo nombre reducido u oculto.
-- Logos permite varias instancias de Sofachrome. Los tags pueden repetir datos del evento o contener texto libre. CLNDSTN® conserva su posición y tracking cero, con control de visibilidad.
-- Duplicar conserva el estilo y desplaza la copia una celda cuando cabe. La marca fija permanece protegida. Deshacer y Rehacer mantienen hasta 50 estados de edición en memoria.
+- Logos permite varias instancias de Sofachrome. Los tags pueden repetir datos del evento o contener texto libre. CLNDSTN® es móvil con tracking +50.
+- Duplicar conserva el estilo y desplaza la copia una celda cuando cabe. Las capas fijadas conservan su posición al generar variaciones. Deshacer y Rehacer mantienen hasta 50 estados de edición en memoria.
 - El usuario puede mover capas, cambiar su orden, atravesar uniones y reordenar slides. La retícula de 40 px se imprime. Las guías de recorte y la selección solo aparecen en el editor.
 
 ## Tipografía
@@ -30,6 +30,6 @@ El highlight se ajusta a la medida del texto al activarlo. Se puede ampliar, ali
 
 El render usa Canvas y composición en Diferencia. Las imágenes y videos reciben semitono de 4 a 40 px. La máscara admite zoom y desplazamiento. Story mide 1080 × 1920 px y Post recorta 240 px arriba y abajo para producir 1080 × 1440 px.
 
-Guardar genera un HTML autónomo con el carrusel, medios, fuentes y la versión del editor que lo guardó. Recargar sin guardar pierde la sesión. PNG y video producen el slide activo. El video se graba en tiempo real sin audio y depende de los formatos del navegador. El nombre se calcula con semana ISO, día o combinación y posición del slide.
+Guardar genera un HTML con carrusel y medios. Solo la compilación local incluye fuentes. Recargar sin guardar pierde la sesión. PNG y video producen el slide activo. El video se graba en tiempo real sin audio y depende de los formatos del navegador. El nombre se calcula con semana ISO, día o combinación y posición del slide.
 
 Consulta el [manual local](../README.md) y las [pruebas pendientes](RELEASE_6_1.md).

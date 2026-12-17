@@ -1,0 +1,5 @@
+{
+  "buildCommand": "node scripts/build.mjs --web",
+  "outputDirectory": "web-dist",
+  "headers": [{"source": "/(.*)", "headers": [{"key": "X-Robots-Tag", "value": "noindex, nofollow"}]}]
+}
