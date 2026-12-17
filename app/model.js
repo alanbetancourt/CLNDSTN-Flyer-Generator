@@ -5,7 +5,20 @@ const addresses=[
  'Av. Lerdo 210   Centro\nClub Olímpico 2º Piso',
  'Club Olímpico 2º Piso\nAv. Lerdo 210   Centro',
  'Av. Lerdo 210\nCentro|Club Olímpico\n2º Piso']
-const layer=(key,text,x,y,w,h,font,ink,paper=-1,extra={})=>({key,text,x,y,w,h,font,ink,paper,visible:!!text,tracking:0,...extra})
+// Illustrator tracking values are thousandths of an em.
+const trackingSteps={
+ Cardinal:[-60,-45,-30,-15,0],
+ Suisse:[-95,-80,-70,-60,-45],
+ Sofa:[80,100,120,140,142],
+ Skrappa:[-10,-5,0,5,10],
+ Extra:[-10,-5,0,5,10]
+}
+function defaultLevel(font,height){
+ if(font==='Suisse')return 1
+ if(font==='Sofa')return height<=40?4:height<=80?3:2
+ return 2
+}
+const layer=(key,text,x,y,w,h,font,ink,paper=-1,extra={})=>({key,text,x,y,w,h,font,ink,paper,visible:!!text,tracking:null,...extra})
 const picture=(id,x,y,w,h)=>layer('media','Imagen / video',x,y,w,h,'',0,3,{id,scale:100,px:50,py:50,dots:8})
 const star=(x,y,size,paper)=>layer('star','Destello',x,y,size,size,'',3,paper,{shape:'square'})
 const person=(key,text,x,y,w,h,font='Cardinal',ink=3,paper=1)=>layer(key,text,x,y,w,h,font,ink,paper,{secondary:'normal'})
@@ -18,7 +31,7 @@ function shared(second=false){
  return [
  layer('brand','CLNDSTN',560,280,480,40,'Sofa',3),
  layer('date','',560,360,480,80,'Cardinal',4,-1,{visible:true}),
- layer('hours','9PM - Cierre',second?760:360,440,200,40,'Suisse',2,0),
+ layer('hours','9PM - Cierre',second?680:360,440,320,40,'Suisse',2,0),
  layer('place',addresses[0],40,1640,480,40,'Suisse',2,0,{format:0,visible:false}),
  ...notes,...categories(),layer('mark','CLNDSTN®',0,440,160,20,'Suisse',0,2,{locked:true,z:1000000})]
 }
@@ -28,20 +41,20 @@ const initial={linked:true,hue:0,bg:0,date:'2026-12-19',pages:[
  picture('sample',0,800,560,1120),
  star(560,-160,480,0),star(560,800,480,4),star(560,1600,480,2),
  ...shared(),
- layer('title','Popsada',120,480,920,320,'Skrappa',2),
- person('dj','Venena',560,1320,520,280,'Skrappa',0,-1)]},
+ layer('title','Popsada',80,480,1000,320,'Skrappa',2),
+ person('dj','Venena',520,1320,560,200,'Skrappa',0,-1)]},
  {layers:[star(560,-160,480,-1),...shared(true),
- layer('title','Popsada',80,240,440,160,'Skrappa',3),
- person('dolls','Hunter',200,520,680,160,'Cardinal',2,0),
+ layer('title','Popsada',40,240,480,160,'Skrappa',3),
+ person('dolls','Hunter',200,480,680,200,'Cardinal',2,0),
  person('dolls','Halley',200,680,680,200,'Suisse',4,-1),
  person('dolls','Narcisa',200,880,680,200,'Cardinal',0,3),
- person('dolls','Amanda',80,1080,920,200,'Suisse',0,-1),
- person('dolls','La Necia',160,1280,760,200,'Cardinal',0,2),
- layer('brand','CLNDSTN',80,1560,920,80,'Sofa',3,0,{extendPaper:true}),
+ person('dolls','Amanda',40,1080,1000,200,'Suisse',0,-1),
+ person('dolls','La Necia',120,1280,840,200,'Cardinal',0,2),
+ layer('brand','CLNDSTN',80,1560,960,80,'Sofa',3,0,{extendPaper:true}),
  layer('note','TheDolls',440,1520,200,20,'Suisse',0)]}]}
 function caption(p,key){return p.layers.find(l=>l.group===key)}
-Object.assign(caption(initial.pages[0],'dj'),{visible:true,x:560,y:1280})
-Object.assign(caption(initial.pages[1],'dolls'),{visible:true,x:440,y:480,ink:0,paper:-1})
+Object.assign(caption(initial.pages[0],'dj'),{visible:true,x:520,y:1280})
+Object.assign(caption(initial.pages[1],'dolls'),{visible:true,x:440,y:460,ink:0,paper:-1})
 const snap=n=>Math.round(n/40)*40
 const clamp=(v,min,max)=>Math.min(max,Math.max(min,v))
 function palette(h){

@@ -26,24 +26,53 @@ function supported(c,font,text){
  return glyphCache.get(key)
  }).join('')
 }
-function drawText(c,text,font,x,y,w,h,ink,paper=-1,tracking=0){
+function drawText(c,text,font,x,y,w,h,ink,paper=-1,level=null){
  if(!text.trim())return
  c.save()
  text=supported(c,font,text)
- c.font='200px '+font+', Arial';c.fontKerning='normal'
- const measure=()=>{
+ c.font='1000px '+font+', Arial'
+ c.textBaseline='alphabetic'
+ c.fontKerning='normal'
+ const cap=c.measureText('H').actualBoundingBoxAscent||700
+ const k=h/cap
+ const amount=trackingSteps[font][level??defaultLevel(font,h)]
+ const nativeSpacing='letterSpacing' in c
+ if(nativeSpacing)c.letterSpacing=amount+'px'
  const m=c.measureText(text)
- return {m,width:m.actualBoundingBoxLeft+m.actualBoundingBoxRight||m.width||1,height:m.actualBoundingBoxAscent+m.actualBoundingBoxDescent||200}
- }
- const natural=measure()
- const auto=(w*natural.height/h-natural.width)/Math.max(1,Array.from(text).length-1)
- c.letterSpacing=(clamp(auto,-5,8)+tracking*2)+'px'
- const {m,width,height}=measure(),k=Math.min(w/width,h/height)
+ const start=m.actualBoundingBoxLeft
+ const base=y+h
+ const right=x+k*(start+m.actualBoundingBoxRight+(nativeSpacing?0:amount*(Array.from(text).length-1)))
+ if(bounds){
+ bounds.right=Math.max(bounds.right,right)
+ bounds.top=Math.min(bounds.top,base-k*m.actualBoundingBoxAscent)
+ bounds.bottom=Math.max(bounds.bottom,base+k*m.actualBoundingBoxDescent)
+ }else{
  if(paper>=0){c.fillStyle=color(paper);c.fillRect(x,y,w,h)}
- c.translate(x,y+(h-height*k)/2)
- c.scale(k,k)
- c.fillStyle=color(ink);c.fillText(text,m.actualBoundingBoxLeft,m.actualBoundingBoxAscent)
+ c.translate(x,base);c.scale(k,k);c.fillStyle=color(ink)
+ if(nativeSpacing||!amount)c.fillText(text,start,0)
+ else{
+ let prefix='',i=0
+ for(const ch of text){
+ prefix+=ch
+ c.fillText(ch,start+c.measureText(prefix).width-c.measureText(ch).width+i++*amount,0)
+ }
+ }
+ }
  c.restore()
+}
+let bounds=null
+function textBounds(l,p){
+ bounds={right:l.w,top:0,bottom:l.h}
+ renderType(tileCtx,l,p)
+ const box=bounds;bounds=null
+ return box
+}
+function renderType(c,l,p){
+ if(l.key==='date'){
+ const [day,num]=dateParts(state.date)
+ drawText(c,day,l.font,0,0,l.w*.66,l.h,l.ink,l.paper,l.tracking)
+ drawText(c,num,'Extra',l.w*.66,0,l.w*.34,l.h,0,2,l.numberTracking)
+ }else typeset(c,l,p)
 }
 function annotation(l,p){
  const key=l.source
@@ -67,7 +96,7 @@ function typeset(c,l,p){
  const {key,font,w,h,ink,paper,tracking}=l
  let text=key==='echo'?annotation(l,p):l.text
  if(key==='place'&&l.format===2){
- text.split('|').forEach((col,i)=>col.split('\n').forEach((line,j)=>drawText(c,line,font,i*w/2,j*20,w/2,20,ink,paper)))
+ text.split('|').forEach((col,i)=>col.split('\n').forEach((line,j)=>drawText(c,line,font,i*w/2,j*20,w/2,20,ink,paper,tracking)))
  return
  }
  let rows=text.split('\n')
@@ -112,19 +141,26 @@ function drawMedia(c,l){
 }
 // Compose each block once so its ink and highlight interact with the same backdrop.
 function composite(c,l,p,dx){
- const w=l.w,h=l.extendPaper?Math.max(l.h,1920-l.y):l.h
+ const box=l.font?textBounds(l,p):{top:0,bottom:l.h,right:l.w}
+ const top=Math.floor(box.top)-(l.font?2:0)
+ const bottom=l.extendPaper?Math.max(box.bottom,1920-l.y):box.bottom
+ const h=Math.ceil(bottom)-top+(l.font?2:0)
+ const left=Math.max(0,-l.x-dx)
+ const w=Math.min(1080-left-l.x-dx,Math.ceil(box.right)+(l.font?2:0)-left)
+ if(w<=0)return
  if(tile.width<w||tile.height<h){
  tile.width=Math.max(w,tile.width);tile.height=Math.max(h,tile.height)
  }
  tileCtx.clearRect(0,0,w,h)
- tileCtx.save();tileCtx.translate(-l.x,-l.y);paint(tileCtx,l,p);tileCtx.restore()
- c.drawImage(tile,0,0,w,h,l.x+dx,l.y,w,h)
+ tileCtx.save();tileCtx.translate(-l.x-left,-l.y-top);paint(tileCtx,l,p);tileCtx.restore()
+ c.drawImage(tile,0,0,w,h,l.x+dx+left,l.y+top,w,h)
 }
 function paint(c,l,p){
  const {w,h,key,font,ink,paper}=l
  c.save();c.translate(l.x,l.y)
  if(l.extendPaper&&paper>=0){c.fillStyle=color(paper);c.fillRect(0,0,w,1920-l.y)}
  c.beginPath()
+ if(font){renderType(c,l,p);c.restore();return}
  if(l.shape==='ellipse')c.ellipse(w/2,h/2,w/2,h/2,0,0,Math.PI*2)
  else c.rect(0,0,w,h)
  c.clip()
@@ -137,18 +173,14 @@ function paint(c,l,p){
  for(let i=0;i<48;i++){c.moveTo(0,0);c.lineTo(0,360);c.rotate(Math.PI/24)}c.stroke()
  const g=c.createRadialGradient(0,0,0,0,0,52)
  g.addColorStop(0,color(ink));g.addColorStop(1,'transparent');c.fillStyle=g;c.fillRect(-52,-52,104,104)
- }else if(key==='date'){
- const [day,num]=dateParts(state.date)
- drawText(c,day,font,0,0,w*.66,h,ink,paper,l.tracking)
- drawText(c,num,'Extra',w*.66,0,w*.34,h,0,2)
- }else typeset(c,l,p)
+ }
  c.restore()
 }
 function scene(index){
  const result=[]
  state.pages.forEach((p,i)=>p.layers.forEach((l,n)=>{
  const dx=(i-index)*1080
- if(l.visible&&l.x+dx<1080&&l.x+dx+l.w>0&&(l.key!=='echo'||annotation(l,p).trim()))result.push({p,i,l,n,dx})
+ if(l.visible&&l.x+dx<1080&&(l.x+dx+l.w>0||l.font&&l.x+dx+textBounds(l,p).right>0)&&(l.key!=='echo'||annotation(l,p).trim()))result.push({p,i,l,n,dx})
  }))
  return result.sort((a,b)=>(a.l.z||0)-(b.l.z||0))
 }
@@ -169,12 +201,17 @@ function draw(canvas,p,offset=0){
 }
 let pendingFrame=0
 function scheduleRender(){if(!pendingFrame)pendingFrame=requestAnimationFrame(()=>{pendingFrame=0;redraw()})}
+function boxHeight(l,p){
+ if(l.key==='echo')return annotation(l,p).trim().includes('\n')?40:20
+ if(l.key==='note')return l.text.includes('\n')?40:20
+ return l.h
+}
 function redraw(){
  document.querySelectorAll('.sheet').forEach((el,i)=>{
  draw(el.querySelector('canvas'),state.pages[i],crop())
  const box=el.querySelector('.box'),l=item()
  el.classList.toggle('framing',!!framing);box.hidden=!l?.visible||l.locked||selected===-2
- if(!box.hidden)Object.assign(box.style,{left:(l.x+(page-i)*1080)*scale+'px',top:(l.y-crop())*scale+'px',width:l.w*scale+'px',height:l.h*scale+'px'})
+ if(!box.hidden)Object.assign(box.style,{left:(l.x+(page-i)*1080)*scale+'px',top:(l.y-crop())*scale+'px',width:l.w*scale+'px',height:boxHeight(l,current())*scale+'px'})
  })
 }
 function fit(){
@@ -212,11 +249,30 @@ function colors(parent,value,change){
  b.style.cssText='padding:0;height:26px;background:'+(parent===$('bg')?color(i):swatch(i))+(i===value?';outline:2px solid white':'')
  }
 }
+function trackingSlider(parent,l,font,key,title){
+ const label=node(parent,'label')
+ const readout=node(label,'span')
+ const input=node(label,'input')
+ Object.assign(input,{type:'range',min:0,max:4,step:1,ariaLabel:title})
+ function display(){
+ const level=l[key]??defaultLevel(font,l.h)
+ input.value=level
+ readout.textContent=title+' · '+level+' ('+trackingSteps[font][level]+')'
+ }
+ let editing=false
+ input.oninput=()=>{
+ if(!editing)checkpoint()
+ editing=true;l[key]=+input.value;display();scheduleRender()
+ }
+ input.onchange=()=>{editing=false}
+ display()
+ return display
+}
 function slider(parent,l,key,title,min,max,step){
  const label=node(parent,'label',title+' · '+l[key])
  const input=node(label,'input');Object.assign(input,{type:'range',min,max,step,value:l[key]})
  input.ariaLabel=title;input.onpointerdown=()=>{input.changed=false};input.onchange=()=>{input.changed=false}
- input.oninput=()=>{if(!input.changed){checkpoint();input.changed=true}l[key]=+input.value;if(l.key==='star')l.h=l.w;label.firstChild.nodeValue=title+' · '+l[key];scheduleRender()}
+ input.oninput=()=>{if(!input.changed){checkpoint();input.changed=true}l[key]=+input.value;if(l.key==='star')l.h=l.w;label.firstChild.nodeValue=title+' · '+l[key];if(key==='h')parent.updateLevel?.();scheduleRender()}
 }
 function dropdown(parent,label,values,value,callback){
  const sel=node(node(parent,'label',label),'select')
@@ -266,10 +322,11 @@ function controls(){
  if(groups[l.key]||l.key==='title'){
  const options=l.key==='title'?{Skrappa:'WT Skrappa',Cardinal:'Cardinal Photo'}:{Cardinal:'Cardinal Photo',Suisse:'Suisse Bold'}
  if(l.key==='dj')options.Skrappa='WT Skrappa'
- dropdown(el,'Tipografía',options,l.font,v=>l.font=v)
+ dropdown(el,'Tipografía',options,l.font,v=>{l.font=v;l.tracking=null;controls()})
  if(groups[l.key])dropdown(el,'Segundo nombre',{normal:'Normal',small:'Más pequeño',hide:'Oculto'},l.secondary,v=>l.secondary=v)
  }
- if(l.font)slider(el,l,'tracking','Tracking',-4,10,1)
+ el.updateLevel=l.font?trackingSlider(el,l,l.font,'tracking','Tracking'):null
+ if(l.key==='date')trackingSlider(el,l,'Extra','numberTracking','Tracking del número')
  node(el,'small',l.key==='media'?'Tinta del punto':'Tinta');colors(el,l.ink,v=>{if(l.paper===v)l.paper=l.ink;l.ink=v})
  if(l.key==='media'){
  node(el,'small','Tinta del fondo');colors(el,l.paper,v=>{if(l.ink===v)l.ink=l.paper;l.paper=v})
@@ -284,7 +341,7 @@ function controls(){
  if(selected===-2)return
  if(l.key!=='star'){
  slider(el,l,'w','Ancho',40,1080*state.pages.length,40)
- if(!['note','echo','caption','place'].includes(l.key))slider(el,l,'h','Alto',40,1920,40)
+ if(!['note','echo','caption','place'].includes(l.key))slider(el,l,'h',l.font?'Altura de mayúsculas':'Alto',l.font?20:40,1920,l.font?20:40)
  }
  const row=node(el,'div','','row')
  for(const [label,dir] of [['Atrás',-1],['Adelante',1]]){
@@ -397,7 +454,24 @@ function transfer(){
  l.x+=(page-to)*1080;page=to
  selected=current().layers.push(l)-1
 }
+function orderButtons(){
+ $('earlier').disabled=page===0
+ $('later').disabled=page===state.pages.length-1
+}
+function movePage(direction){
+ const next=page+direction
+ if(!state.pages[next])return
+ checkpoint()
+ const [moving]=state.pages.splice(page,1)
+ state.pages.splice(next,0,moving)
+ page=next;refresh()
+ $('strip').children[page].scrollIntoView({block:'nearest',inline:'nearest'})
+ message('Slide movido a la posición '+(page+1)+' de '+state.pages.length)
+}
+$('earlier').onclick=()=>movePage(-1)
+$('later').onclick=()=>movePage(1)
 function refresh(){
+ orderButtons()
  if(framing!==item())framing=null
  updatePlayback()
  $('linked').checked=state.linked
@@ -416,7 +490,7 @@ function refresh(){
  action($('pages'),i+1,()=>{page=i;selected=-1;refresh();$('strip').children[i].scrollIntoView({block:'nearest',inline:'nearest'})}).classList.toggle('active',page===i)
  el.onpointerdown=e=>{
  const rect=el.getBoundingClientRect(),x=(e.clientX-rect.left)/scale,y=(e.clientY-rect.top)/scale+crop()
- const hit=scene(i).reverse().find(({l,dx})=>!l.locked&&x>=l.x+dx&&x<=l.x+dx+l.w&&y>=l.y&&y<=l.y+l.h)
+ const hit=scene(i).reverse().find(({l,dx,p})=>!l.locked&&x>=l.x+dx&&x<=l.x+dx+l.w&&y>=l.y&&y<=l.y+boxHeight(l,p))
  const now=performance.now()
  if(framing!==state.background||!framing){page=hit?.i??i;selected=hit?.n??-1}
  const l=item()
@@ -449,6 +523,7 @@ function refresh(){
  fields();controls();fit();stage.scrollLeft=left;stage.scrollTop=top
 }
 function syncSelection(){
+ orderButtons()
  $('number').textContent=(page+1)+' / '+state.pages.length
  $('count').textContent='Slide '+(page+1)
  Array.from($('strip').children).forEach((el,i)=>{el.classList.toggle('current',page===i);$('pages').children[i].classList.toggle('active',page===i)})

@@ -10,6 +10,12 @@ Base de trabajo para el primer generador interno de flyers de Clandestina.
 - El PNG toma el slide activo a 1080 × 1920 o su recorte central a 1080 × 1440. El video se captura como fotograma.
 - Los archivos en public/fonts y el recorte opcional public/assets/popsada-local.jpg son locales. Las rutas exactas están en app/style.css. El HTML generado incluye fuentes de prueba y se mantiene fuera de Git.
 
+## Tipografía y orden del carrusel
+
+La altura de cada renglón va de la línea base a la parte superior de la H mayúscula. Los acentos y descendientes pueden sobresalir. El tracking se expresa en milésimas de em, con niveles 0 a 4. El logo usa mayor separación por defecto al reducir la altura. La elección manual prevalece hasta cambiar la fuente.
+
+Las flechas a los lados de los números mueven el slide seleccionado junto con sus capas. Los bloques que cruzan una unión viajan con el slide que los contiene. El fondo continuo conserva su posición. Deshacer y Rehacer admiten los cambios de orden.
+
 ## Pruebas de composición
 
 - La retícula fija de 40 px atraviesa el carrusel. Arrastra un elemento sobre la unión para repartirlo entre dos PNG. Las flechas lo mueven una celda.
