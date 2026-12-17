@@ -1,6 +1,6 @@
 const fonts=['Skrappa','Cardinal','Sofa','Suisse']
 const groups={dolls:'TheDolls',dj:'OnDecks',gogxs:'OnTheDanceFloor',host:'HostedBy'}
-const labels={title:'Título',date:'Fecha',hours:'Horario',dj:'OnDecks',host:'HostedBy',dolls:'TheDolls',gogxs:'Gogos',place:'Dirección',brand:'Logo',star:'Destello',note:'Tag',mark:'CLNDSTN®',media:'Imagen / video',caption:'Categoría',echo:'Tag vinculado'}
+const labels={title:'Título',date:'Fecha',hours:'Horario',dj:'OnDecks',host:'HostedBy',dolls:'TheDolls',gogxs:'Gogos',place:'Dirección',brand:'Logo',star:'Radial',rect:'Rectángulo',note:'Tag',mark:'CLNDSTN®',media:'Imagen / video',caption:'Categoría',echo:'Tag vinculado'}
 const addresses=[
  'Av. Lerdo 210   Centro\nClub Olímpico 2º Piso',
  'Club Olímpico 2º Piso\nAv. Lerdo 210   Centro',
@@ -20,7 +20,7 @@ function defaultLevel(font,height){
 }
 const layer=(key,text,x,y,w,h,font,ink,paper=-1,extra={})=>({key,text,x,y,w,h,font,ink,paper,visible:!!text,tracking:null,...extra})
 const picture=(id,x,y,w,h)=>layer('media','Imagen / video',x,y,w,h,'',0,3,{id,scale:100,px:50,py:50,dots:8})
-const star=(x,y,size,paper)=>layer('star','Destello',x,y,size,size,'',3,paper,{shape:'square'})
+const star=(x,y,size,paper)=>layer('star','Radial',x,y,size,size,'',3,paper,{shape:'square',diameter:size*2,frameW:size,frameH:size})
 const person=(key,text,x,y,w,h,font='Cardinal',ink=3,paper=1)=>layer(key,text,x,y,w,h,font,ink,paper,{secondary:'normal'})
 const categories=()=>Object.entries(groups).map(([group,text],i)=>layer('caption',text,80,440+i*320,group==='gogxs'?240:120,20,'Suisse',2,0,{group,visible:false}))
 const annotations=()=>['title','date','hours','brand',...Object.keys(groups)].map((source,i)=>
@@ -50,7 +50,7 @@ const initial={linked:true,hue:0,bg:0,date:'2026-12-19',pages:[
  person('dolls','Narcisa',200,880,680,200,'Cardinal',0,3),
  person('dolls','Amanda',40,1080,1000,200,'Suisse',0,-1),
  person('dolls','La Necia',120,1280,840,200,'Cardinal',0,2),
- layer('brand','CLNDSTN',80,1560,960,80,'Sofa',3,0,{highlightH:360}),
+ layer('brand','CLNDSTN',80,1560,960,80,'Sofa',3,0),
  layer('note','TheDolls',440,1520,200,20,'Suisse',0)]}]}
 function caption(p,key){return p.layers.find(l=>l.group===key)}
 Object.assign(caption(initial.pages[0],'dj'),{visible:true,x:520,y:1280})

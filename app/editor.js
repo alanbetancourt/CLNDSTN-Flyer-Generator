@@ -141,7 +141,7 @@ function drawMedia(c,l){
 function composite(c,l,p,dx){
  const box=l.font?textBounds(l,p):{top:0,bottom:l.h,right:l.w}
  if(l.font){
- const width=Math.max(l.w,Math.ceil(box.minimum/40)*40)
+ const width=Math.max(l.highlightW||0,Math.ceil(box.minimum),1)
  if(width!==l.w){l={...l,w:width};box.right=width}
  }
  const top=Math.floor(box.top)-(l.font?2:0)
@@ -166,14 +166,20 @@ function paint(c,l,p){
  else c.rect(0,0,w,h)
  c.clip()
  if(key==='media')drawMedia(c,l)
- else if(key==='star'){
+ else if(key==='rect'){
+ c.fillStyle=color(ink);c.fillRect(0,0,w,h)
+ }else if(key==='star'){
  if(paper>=0){c.fillStyle=color(paper);c.fillRect(0,0,w,h)}
- c.translate(w/2,h/2);c.scale(w/480,w/480)
- c.strokeStyle=color(ink);c.lineWidth=1.3
+ // The frame clips the centered artwork without stretching it.
+ const rx=l.diameter/2,ry=rx*.75
+ c.translate(w/2,h/2)
+ c.strokeStyle=color(ink);c.lineWidth=Math.max(1,l.diameter/480)
  c.beginPath()
- for(let i=0;i<48;i++){c.moveTo(0,0);c.lineTo(0,360);c.rotate(Math.PI/24)}c.stroke()
- const g=c.createRadialGradient(0,0,0,0,0,52)
- g.addColorStop(0,color(ink));g.addColorStop(1,'transparent');c.fillStyle=g;c.fillRect(-52,-52,104,104)
+ for(let i=0;i<48;i++){
+ const a=i*Math.PI/24
+ c.moveTo(0,0);c.lineTo(rx*Math.cos(a),ry*Math.sin(a))
+ }
+ c.stroke()
  }
  c.restore()
 }
@@ -225,25 +231,25 @@ function boxHeight(l,p){
 function minWidth(l,p){
  if(!l.font)return 40
  const measured=textBounds(l,p).minimum
- return Math.max(40,Math.ceil(measured/40)*40)
+ return Math.max(1,Math.ceil(measured))
 }
-const boxWidth=(l,p)=>Math.max(l.w,minWidth(l,p))
+const boxWidth=(l,p)=>l.font?Math.max(l.highlightW||0,minWidth(l,p)):l.w
 function widthControl(parent,l){
  const label=node(parent,'label')
  const readout=node(label,'span'),input=node(label,'input')
- Object.assign(input,{type:'range',step:40,ariaLabel:'Ancho'})
+ Object.assign(input,{type:'range',step:1,ariaLabel:'Ancho del highlight'})
  let editing=false
  input.oninput=()=>{
  if(!editing)checkpoint()
- editing=true;l.w=+input.value
+ editing=true;l.highlightW=+input.value===+input.min?0:+input.value
  updateWidth();scheduleRender()
  }
  input.onchange=()=>{editing=false}
  function updateWidth(){
- const min=minWidth(l,current()),width=Math.max(min,l.w)
+ const min=minWidth(l,current()),width=Math.max(min,l.highlightW||0)
  input.min=min;input.max=Math.max(min,width,state.pages.length*1080)
  input.value=width
- readout.textContent='Ancho · '+width+' px'
+ readout.textContent='Ancho del highlight · '+width+' px'
  input.title='Mínimo '+min+' px'
  }
  updateWidth()
@@ -271,15 +277,16 @@ function typeControls(parent,l){
  })
  b.value=value;b.setAttribute('aria-pressed',value===cap)
  }
- parent.syncWidth=widthControl(parent,l)
  if(l.paper>=0){
+ parent.syncWidth=widthControl(parent,l)
+ action(parent,'Ajustar al texto',()=>{checkpoint();l.highlightW=0;l.highlightH=0;redraw()})
  const height=node(parent,'label')
  const value=node(height,'span'),input=node(height,'input')
  Object.assign(input,{type:'range',step:20,ariaLabel:'Alto del highlight'})
  let editing=false
  input.oninput=()=>{
  if(!editing)checkpoint()
- editing=true;l.highlightH=+input.value;scheduleRender()
+ editing=true;l.highlightH=+input.value===+input.min?0:+input.value;scheduleRender()
  }
  input.onchange=()=>{editing=false}
  const align=node(parent,'details')
@@ -366,7 +373,7 @@ function slider(parent,l,key,title,min,max,step){
  const label=node(parent,'label',title+' · '+l[key])
  const input=node(label,'input');Object.assign(input,{type:'range',min,max,step,value:l[key]})
  input.ariaLabel=title;input.onpointerdown=()=>{input.changed=false};input.onchange=()=>{input.changed=false}
- input.oninput=()=>{if(!input.changed){checkpoint();input.changed=true}l[key]=+input.value;if(l.key==='star')l.h=l.w;label.firstChild.nodeValue=title+' · '+l[key];if(key==='h')parent.updateLevel?.();scheduleRender()}
+ input.oninput=()=>{if(!input.changed){checkpoint();input.changed=true}l[key]=+input.value;if(l.key==='star'){if(l.shape==='ellipse'){l.w=l.diameter;l.h=l.w*.75}else{l.frameW=l.w;l.frameH=l.h}}label.firstChild.nodeValue=title+' · '+l[key];if(key==='h')parent.updateLevel?.();scheduleRender()}
 }
 function dropdown(parent,label,values,value,callback){
  const sel=node(node(parent,'label',label),'select')
@@ -381,6 +388,41 @@ function toggle(parent,title,value,change){
 function highlight(l){
  const choices=([1,5].includes(l.ink)?[2,3,4]:[0,1,5]).filter(i=>i!==l.ink&&i!==l.paper&&i!==l.last)
  l.paper=choices[Math.floor(Math.random()*choices.length)]??1;l.last=undefined
+}
+function blockActions(el,l){
+ const row=node(el,'div','','row')
+ action(row,'Duplicar',()=>{
+ const copy=structuredClone(l)
+ copy.copy=true;copy.visible=true
+ copy.x=clamp(l.x+40,0,1000)
+ copy.y=clamp(l.y+40,crop(),1840-crop())
+ insert(copy)
+ panel('block')
+ })
+ action(row,'Eliminar',()=>{
+ checkpoint()
+ const layers=current().layers
+ layers.splice(selected,1)
+ if(groups[l.key]&&!layers.some(a=>a.key===l.key)){
+ for(const a of layers)if(a.group===l.key)a.visible=false
+ }
+ selected=-1;refresh();panel('content')
+ })
+}
+function ornamentControls(el,l){
+ toggle(el,'Visible',l.visible,v=>l.visible=v)
+ if(l.key==='star'){
+ dropdown(el,'Forma',{square:'Recuadro',ellipse:'Elipse · 4:3'},l.shape,v=>{
+ l.shape=v
+ if(v==='ellipse'){l.w=l.diameter;l.h=l.w*.75}
+ else{l.w=l.frameW;l.h=l.frameH}
+ fields();controls()
+ })
+ slider(el,l,'diameter','Ancho del radial',40,3840,40)
+ if(l.shape==='ellipse')return
+ }
+ slider(el,l,'w','Ancho del recuadro',40,Math.max(1080*state.pages.length,l.w),40)
+ slider(el,l,'h','Alto del recuadro',40,1920,40)
 }
 function controls(){
  $('palette').replaceChildren()
@@ -397,6 +439,7 @@ function controls(){
  el.syncWidth=null;el.replaceChildren();$('chosen').textContent=selected===-2?'Fondo común':l?.locked?'Marca fija · solo visibilidad':l?labels[l.key]:'Selecciona un bloque'
  $('empty').hidden=!!l
  if(!l||l.locked)return
+ if(selected>=0)blockActions(el,l)
  if(l.key==='media'){
  action(el,'Reemplazar archivo',()=>pick(l))
  action(el,framing?'Terminar encuadre':'Editar encuadre',()=>{framing=framing?null:l;refresh()})
@@ -406,11 +449,7 @@ function controls(){
  slider(el,l,'dots','Tamaño del punto',4,40,1)
  if(assets.get(l.id)?.videoWidth)action(el,paused?'Reproducir videos':'Pausar videos',()=>{paused=!paused;updatePlayback();controls()})
  }
- if(l.key==='star'){
- toggle(el,'Visible',l.visible,v=>l.visible=v)
- dropdown(el,'Forma',{square:'Recuadro',ellipse:'Elipse'},l.shape,v=>l.shape=v)
- slider(el,l,'w','Tamaño',40,1920,40)
- }
+ if(l.key==='star'||l.key==='rect')ornamentControls(el,l)
  if(l.font)typeControls(el,l)
  if(l.key==='caption')toggle(el,'Mover con el grupo',!!l.moveGroup,v=>l.moveGroup=v)
  if(l.key==='place')dropdown(el,'Dirección',{0:'1 · Calle primero',1:'2 · Club primero',2:'3 · Dos columnas'},l.format,v=>{l.format=+v;l.text=addresses[v]})
@@ -427,8 +466,8 @@ function controls(){
  if(l.key==='media'){
  node(el,'small','Tinta del fondo');colors(el,l.paper,v=>{if(l.ink===v)l.ink=l.paper;l.paper=v})
  action(el,'Intercambiar tintas',()=>{checkpoint();[l.ink,l.paper]=[l.paper,l.ink];controls();redraw()})
- }else{
- toggle(el,'Highlight',l.paper>=0,on=>{if(on)highlight(l);else{l.last=l.paper;l.paper=-1}})
+ }else if(l.key!=='rect'){
+ toggle(el,'Highlight',l.paper>=0,on=>{if(on){highlight(l);if(l.font){l.highlightW=0;l.highlightH=0}}else{l.last=l.paper;l.paper=-1}})
  if(l.paper>=0){
  colors(el,l.paper,v=>l.paper=v)
  action(el,'Otro color',()=>{checkpoint();highlight(l);controls();redraw()})
@@ -443,10 +482,7 @@ function controls(){
  for(const [label,dir] of [['Atrás',-1],['Adelante',1]]){
  action(row,label,()=>{checkpoint();l.z=dir+Math[dir>0?'max':'min'](...state.pages.flatMap(p=>p.layers.filter(a=>!a.locked).map(a=>a.z||0)));refresh()})
  }
- if(groups[l.key]||['media','star','note','brand'].includes(l.key))
- action(el,'Quitar bloque',()=>{checkpoint();current().layers.splice(selected,1)
- if(groups[l.key]&&!current().layers.some(a=>a.key===l.key))caption(current(),l.key).visible=false
- selected=-1;refresh()})
+
 }
 let openTalent=null,lastSelected=null,logosOpen=false
 function fields(){
@@ -458,7 +494,7 @@ function fields(){
  function choose(){selected=i;for(const n of parent.querySelectorAll('.field'))n.classList.toggle('selected',n===row);controls();redraw()}
  const check=node(row,'input');check.type='checkbox';check.checked=l.visible;check.ariaLabel=(l.key==='echo'?'Mostrar tag ':'Mostrar ')+title
  check.onchange=()=>{checkpoint();l.visible=check.checked;updatePlayback();updateOutput();choose()}
- node(row,'span',title).onclick=choose
+ node(row,'span',title+(l.copy?' · copia':'')).onclick=choose
  if(l.locked||l.key==='brand'||!l.font||['echo','caption','place'].includes(l.key))return
  const input=node(row,l.key==='date'?'input':'textarea')
  if(l.key==='date'){input.type='date';input.onblur=()=>input.value=state.date}
@@ -479,7 +515,15 @@ function fields(){
  }
  }
  node(parent,'h2','Información básica')
- for(const key of ['title','date','hours','place'])layers.filter(l=>l.key===key).forEach(l=>field(l))
+ for(const key of ['title','date','hours','place']){
+ const matches=layers.filter(l=>l.key===key)
+ matches.forEach(l=>field(l))
+ if(!matches.length)action(parent,'+ '+labels[key],()=>{
+ const fresh=blank().layers.find(l=>l.key===key)
+ if(key==='title')fresh.text='Título'
+ fresh.visible=true;insert(fresh)
+ })
+ }
  fileSettings(parent)
  node(parent,'h2','Talento')
  if(item()?.key==='brand'&&lastSelected!==item())logosOpen=true
@@ -487,7 +531,7 @@ function fields(){
  if(groups[talentKey]&&item()!==lastSelected)openTalent=talentKey
  lastSelected=item()
  for(const key of ['host','dj','dolls','gogxs']){
- const people=layers.filter(l=>l.key===key),cap=caption(current(),key)
+ const people=layers.filter(l=>l.key===key),caps=layers.filter(l=>l.group===key),cap=caps[0]||categories().find(l=>l.group===key)
  const section=node(parent,'details','','talent')
  section.open=openTalent===key
  const summary=node(section,'summary',labels[key])
@@ -498,12 +542,13 @@ function fields(){
  for(const sibling of parent.querySelectorAll('.talent'))sibling.open=sibling===section&&openTalent===key
  }
  const body=node(section,'div','','talentBody')
- if(people.length)toggle(body,'Mostrar grupo',cap.visible||people.some(l=>l.visible),v=>{cap.visible=v;people.forEach(l=>l.visible=v)})
- field(cap,'Etiqueta · '+groups[key],body)
+ if(people.length)toggle(body,'Mostrar grupo',caps.some(l=>l.visible)||people.some(l=>l.visible),v=>{caps.forEach(l=>l.visible=v);people.forEach(l=>l.visible=v)})
+ caps.forEach(l=>field(l,'Etiqueta · '+groups[key],body))
+ if(!caps.length)action(body,'+ Etiqueta',()=>insert({...cap,visible:true}))
  people.forEach((l,i)=>field(l,'Nombre '+(i+1),body))
  action(body,'+ Persona',()=>{
  const y=people.length?(people.at(-1).y+boxHeight(people.at(-1),current()))%1600:cap.y+Math.ceil(capHeight(cap)/40)*40
- checkpoint();cap.visible=true
+ checkpoint();if(!caps.length)layers.push(cap);cap.visible=true
  const l=person(key,'',80,y,800,160,key==='dj'?'Skrappa':'Cardinal')
  raise(l);selected=layers.push(l)-1;refresh()
  $('fields').querySelector('.selected textarea').focus({preventScroll:true})
@@ -526,26 +571,28 @@ function fields(){
  insert(layer('note','',120,800,320,40,'Suisse',3,0))
  $('fields').querySelector('.selected textarea').focus({preventScroll:true})
  }).className='addLayer'
- const stars=layers.filter(l=>l.key==='star')
- node(parent,'h2','Destellos')
+ const ornaments=layers.filter(l=>['star','rect'].includes(l.key))
+ node(parent,'h2','Ornamentos')
  const tray=node(parent,'div','','compact')
- stars.forEach(l=>{
- const b=action(tray,l.shape==='ellipse'?'✺':'✳',()=>{selected=layers.indexOf(l);fields();controls();redraw()})
- b.title='Destello · '+l.w+' px · '+l.x+', '+l.y
+ ornaments.forEach((l,i)=>{
+ const b=action(tray,l.key==='rect'?'▬':l.shape==='ellipse'?'✺':'✳',()=>{selected=layers.indexOf(l);fields();controls();redraw();panel('block')})
+ b.title=labels[l.key]+' '+(i+1)
  b.ariaLabel=b.title
  b.classList.toggle('active',item()===l);b.classList.toggle('muted',!l.visible)
  })
- action(parent,'+ Destello',()=>{
- const n=stars.length
- insert(star(80+(n%5)*160,400+(Math.floor(n/5)%7)*160,240,-1))
- }).className='addLayer'
+ const addOrnament=node(parent,'div','','row')
+ for(const key of ['star','rect'])action(addOrnament,'+ '+labels[key],()=>{
+ const n=ornaments.length,x=80+(n%5)*160,y=400+(Math.floor(n/5)%7)*160
+ insert(key==='star'?star(x,y,240,-1):layer('rect','Rectángulo',x,y,320,160,'',3))
+ panel('block')
+ })
  node(parent,'h2','Imágenes y videos')
  layers.filter(l=>l.key==='media').forEach(l=>field(l,l.filename||'Imagen de Popsada'))
  action(parent,'+ Subir imagen o video',()=>pick('new')).className='addLayer'
 }
 function syncText(l,pages=state.pages){
- if(!['title','hours'].includes(l.key))return
- for(const p of pages)for(const other of p.layers)if(other!==l&&other.key===l.key){
+ if(l.copy||!['title','hours'].includes(l.key))return
+ for(const p of pages)for(const other of p.layers)if(other!==l&&!other.copy&&other.key===l.key){
  if(!other.text)other.visible=!!l.text
  other.text=l.text
  }
@@ -610,7 +657,11 @@ function refresh(){
  action($('pages'),i+1,()=>{page=i;selected=-1;refresh();$('strip').children[i].scrollIntoView({block:'nearest',inline:'nearest'})}).classList.toggle('active',page===i)
  el.onpointerdown=e=>{
  const rect=el.getBoundingClientRect(),x=(e.clientX-rect.left)/scale,y=(e.clientY-rect.top)/scale+crop()
- const hit=scene(i).reverse().find(({l,dx,p})=>!l.locked&&x>=l.x+dx&&x<=l.x+dx+boxWidth(l,p)&&y>=l.y&&y<=l.y+boxHeight(l,p))
+ const hit=scene(i).reverse().find(({l,dx,p})=>{
+ const u=x-l.x-dx,v=y-l.y
+ if(l.locked||u<0||v<0||u>boxWidth(l,p)||v>boxHeight(l,p))return false
+ return l.shape!=='ellipse'||(2*u/l.w-1)**2+(2*v/l.h-1)**2<=1
+ })
  const now=performance.now()
  if(framing!==state.background||!framing){page=hit?.i??i;selected=hit?.n??-1}
  const l=item()
@@ -644,7 +695,7 @@ function refresh(){
 }
 function syncSelection(){
  mobileTools();updateOutput()
- if(item()&&matchMedia('(max-width:880px)').matches)panel('block')
+ if(item()){panel('block');if(matchMedia('(min-width:881px)').matches)$('inspector').scrollTop=$('block').offsetTop-$('colors').offsetTop}
  orderButtons()
  $('number').textContent=(page+1)+' / '+state.pages.length
  $('count').textContent='Slide '+(page+1)
