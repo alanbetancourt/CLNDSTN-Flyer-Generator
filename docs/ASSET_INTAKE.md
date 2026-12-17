@@ -1,17 +1,15 @@
-# Registro de assets
+# Recursos de la versión 6.1
 
-Colocar los archivos aprobados en la carpeta correspondiente y registrar su procedencia y licencia.
+| Recurso | Ubicación | Uso | Estado |
+|---|---|---|---|
+| Sofachrome Light y ExtraLight Italic | `public/fonts/` | Logotipos y números de fecha | Local |
+| Suisse BP Intl Bold | `public/fonts/` | Etiquetas, horarios y talento | Local |
+| Cardinal Photo Light y WT Skrappa Tight | `public/fonts/` | Fechas, títulos y nombres | Versiones de prueba locales |
+| Recorte de Popsada | `public/assets/popsada-local.jpg` | Imagen opcional de la composición de ejemplo | Local |
+| Radial, retícula y semitono | `app/editor.js` | Dibujo en Canvas | Incluidos en Git |
 
-| Asset | Tipo | Ubicación | Uso | Licencia / fuente | Estado |
-|---|---|---|---|---|---|
-| — | — | — | — | — | Pendiente |
+Las rutas exactas de fuentes están en `app/style.css`. El script de compilación incrusta los archivos en el HTML. Mantener compilaciones y editables fuera del repositorio público. Registrar procedencia y autorización antes de distribuir fuentes o fotografías.
 
-## Pendientes de recibir
+## Para una sesión futura
 
-- 6–10 flyers representativos del sistema 2026.
-- Archivos vectoriales fuente.
-- Fondos y texturas.
-- Logos e íconos.
-- Tipografías y confirmación de licencia.
-- Medidas de post, story y otros canales.
-- Ejemplos con mucha información y casos especiales.
+Seleccionar ejemplos de baja y alta densidad de texto, eventos combinados y composiciones que crucen varios slides. Conservar los originales como referencia local.

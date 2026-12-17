@@ -1,6 +1,25 @@
 # Clandestina Flyer Generator · 2026
 
-Base de trabajo para el primer generador interno de flyers de Clandestina.
+Versión 6.1 · Cierre del 17 de diciembre de 2026. Editor interno en HTML, JavaScript y Canvas.
+
+[Especificación vigente](docs/PRODUCT_SPEC.md) · [Decisiones](docs/DECISIONS.md) · [Cambios y pruebas](docs/RELEASE_6_1.md) · [Recursos](docs/ASSET_INTAKE.md)
+
+## Inicio local
+
+Con Node instalado, coloca las cinco fuentes locales en las rutas de `app/style.css`. Agrega la imagen de referencia si quieres reproducir Popsada completa. Compila y sirve el resultado desde la carpeta 2026.
+
+```sh
+node scripts/build.mjs
+python3 -m http.server 8716 --bind 127.0.0.1 --directory dist
+```
+
+Abre http://127.0.0.1:8716/ y recarga después de cada compilación. Git contiene el código. El HTML resultante y los editables contienen recursos privados y quedan fuera del repositorio.
+
+## Dos formas de empezar
+
+**Crear rápido** pide título, fecha, horario, DJs y Dolls. Separa los nombres con comas y deja vacíos los grupos opcionales. Al terminar reemplaza el carrusel actual. Deshacer recupera el anterior mientras la pestaña siga abierta. En móvil pasa directamente a Salida.
+
+**Edición manual** abre Popsada. Selecciona un bloque en el flyer para duplicarlo, eliminarlo o cambiar su tamaño. Las copias de títulos y horarios se editan por separado. La fecha sigue siendo común.
 
 ## Estado
 
@@ -14,7 +33,7 @@ Base de trabajo para el primer generador interno de flyers de Clandestina.
 
 La altura de cada renglón va de la línea base a la parte superior de la H mayúscula. Los acentos y descendientes pueden sobresalir. El tracking se expresa en milésimas de em, con niveles 0 a 4. El logo usa mayor separación por defecto al reducir la altura. La elección manual prevalece hasta cambiar la fuente.
 
-El ancho mínimo de la caja se calcula con la línea más ancha y se redondea hacia arriba a la retícula de 40 px. Si la caja se ensancha por el contenido, recupera el ancho elegido cuando el texto vuelve a caber. Todos los textos editables tienen altura de mayúsculas por renglón y accesos de 20, 40 y 80 px. Activa Highlight para ajustar el alto de la caja y la alineación horizontal y vertical dentro de ella. La marca CLNDSTN® permanece fija.
+El highlight empieza con el ancho de la línea más larga, redondeado al píxel superior, y la altura de los renglones. Crece y se reduce al editar. Puedes ampliar cada eje y usar **Ajustar al texto** para restablecer ambos. Todos los textos editables tienen altura de mayúsculas por renglón y accesos de 20, 40 y 80 px. Activa Highlight para ajustar el alto de la caja y la alineación horizontal y vertical dentro de ella. La marca CLNDSTN® permanece fija.
 
 Las flechas a los lados de los números mueven el slide seleccionado junto con sus capas. Los bloques que cruzan una unión viajan con el slide que los contiene. El fondo continuo conserva su posición. Deshacer y Rehacer admiten los cambios de orden.
 
@@ -41,7 +60,7 @@ Las flechas a los lados de los números mueven el slide seleccionado junto con s
 ├── docs/                Decisiones y especificaciones del producto.
 ├── public/
 │   ├── assets/          Fondos, texturas, logos y recursos aprobados.
-│   ├── fonts/           Tipografías con licencia confirmada.
+│   ├── fonts/           Fuentes locales, incluidas versiones de prueba.
 │   └── templates/       Definiciones de templates y previews.
 ├── scripts/             Herramientas locales de preparación/exportación.
 └── Flyer_generator_brief.md
@@ -51,6 +70,6 @@ Las flechas a los lados de los números mueven el slide seleccionado junto con s
 
 Esta carpeta representa la versión 2026. Para 2027 se duplicará la carpeta completa y se conservarán las reglas, componentes y decisiones que sigan vigentes. Los templates de cada año deben poder cambiar sin romper los datos ni la aplicación base.
 
-## Próximo paso
+## Ornamentos
 
-Validar Popsada contra el arte original. El destello se dibuja en Canvas, el logo es tipográfico y el semitono es rasterizado.
+En Contenido → Ornamentos puedes agregar un rectángulo de tinta sólida o un radial. La elipse muestra el radial completo en proporción 4∶3. Recuadro permite cambiar el ancho y alto del recorte sin deformar el radial centrado. Al volver de Elipse a Recuadro se recupera el recorte previo.

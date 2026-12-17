@@ -1,38 +1,35 @@
-# Especificación inicial del producto
+# Flyer Studio 2026 · Especificación vigente en 6.1
 
-## Objetivo
+## Alcance
 
-Permitir que una persona autorizada genere un flyer de Clandestina a partir de un template aprobado, sin editar manualmente el archivo fuente en cada ocasión.
+Herramienta interna de Clandestina para producir un carrusel por evento. La familia inicial es Popsada. El asistente local aplica posiciones predefinidas y genera slides adicionales para el reparto. Admite tres DJs por grupo de slide y cinco Dolls por slide. Se revisa el resultado antes de exportar.
 
-## MVP
+## Editor
 
-1. Elegir un template.
-2. Editar los datos del evento.
-3. Cambiar el fondo cuando el template lo permita.
-4. Activar u ocultar módulos opcionales.
-5. Previsualizar el resultado.
-6. Exportar una imagen lista para el canal definido.
+- Escritorio presenta Contenido y el inspector junto al lienzo. Hasta 880 px de ancho se usan las pestañas Contenido, Bloque, Color y Salida.
+- Datos básicos incluyen título, fecha, horario y dirección en tres formatos. Solo el título principal y el horario principal se vinculan opcionalmente entre slides.
+- Talento organiza HostedBy, OnDecks, TheDolls y Gogos. Cada persona tiene su propio bloque. Los nombres admiten dos líneas y un segundo nombre reducido u oculto.
+- Logos permite varias instancias de Sofachrome. Los tags pueden repetir datos del evento o contener texto libre. CLNDSTN® conserva su posición y tracking cero, con control de visibilidad.
+- Duplicar conserva el estilo y desplaza la copia una celda cuando cabe. La marca fija permanece protegida. Deshacer y Rehacer mantienen hasta 50 estados de edición en memoria.
+- El usuario puede mover capas, cambiar su orden, atravesar uniones y reordenar slides. La retícula de 40 px se imprime. Las guías de recorte y la selección solo aparecen en el editor.
 
-## Tipos de elementos
+## Tipografía
 
-- **Variables:** nombre, fecha, hora, lineup, venue y textos secundarios.
-- **Opcionales:** dolls, gogxs, hosts, precio, stickers y notas.
-- **Bloqueados:** grid, tipografías, jerarquía, márgenes, proporciones y estructura principal.
-- **Versionables:** templates 2026 y futuras familias 2027.
+Las medidas se toman desde la línea base hasta la parte superior de la H. Se permiten acentos y descendientes fuera de la caja. El espaciado se define en milésimas de em sobre cinco niveles.
 
-## Criterio de aceptación del primer template
+| Familia | 0 | 1 | 2 | 3 | 4 | Inicio |
+|---|---:|---:|---:|---:|---:|---|
+| Cardinal Photo Light | −60 | −45 | −30 | −15 | 0 | 2 |
+| Suisse Bold | −95 | −80 | −70 | −60 | −45 | 1 |
+| Sofachrome Light | 80 | 100 | 120 | 140 | 142 | 4 hasta 40 px, 3 hasta 80 px, 2 en adelante |
+| Skrappa Tight y Sofachrome ExtraLight Italic | −10 | −5 | 0 | 5 | 10 | 2 |
 
-- Mantiene el sistema visual aprobado.
-- Respeta el grid de construcción de 20 × 20 px.
-- No permite romper la jerarquía tipográfica mediante entradas largas.
-- Permite producir una pieza real en pocos pasos.
-- Exporta un archivo reproducible y con la medida correcta.
+El highlight se ajusta a la medida del texto al activarlo. Se puede ampliar, alinear y restablecer. El ancho y alto del recorte del radial son independientes del tamaño del dibujo de 48 rayos. Un rectángulo sólido usa una sola tinta.
 
-## Decisiones pendientes
+## Salida y persistencia
 
-- Medidas finales por canal.
-- Familias y pesos tipográficos.
-- Campos exactos del primer template.
-- Qué controles serán editables.
-- Formato de exportación y ubicación de archivos.
-- Método de acceso para personas autorizadas.
+El render usa Canvas y composición en Diferencia. Las imágenes y videos reciben semitono de 4 a 40 px. La máscara admite zoom y desplazamiento. Story mide 1080 × 1920 px y Post recorta 240 px arriba y abajo para producir 1080 × 1440 px.
+
+Guardar genera un HTML autónomo con el carrusel, medios, fuentes y la versión del editor que lo guardó. Recargar sin guardar pierde la sesión. PNG y video producen el slide activo. El video se graba en tiempo real sin audio y depende de los formatos del navegador. El nombre se calcula con semana ISO, día o combinación y posición del slide.
+
+Consulta el [manual local](../README.md) y las [pruebas pendientes](RELEASE_6_1.md).
