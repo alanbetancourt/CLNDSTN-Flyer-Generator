@@ -1,6 +1,6 @@
 # Clandestina Flyer Generator · 2026
 
-Versión 0.9.0 · Editor 2026. Editor interno en HTML, JavaScript y Canvas.
+Versión 0.9.1 · Editor 2026. Editor interno en HTML, JavaScript y Canvas.
 
 [Especificación vigente](docs/PRODUCT_SPEC.md) · [Decisiones](docs/DECISIONS.md) · [Cambios y pruebas](docs/RELEASE_6_1.md) · [Recursos](docs/ASSET_INTAKE.md)
 
@@ -50,7 +50,7 @@ Abre http://127.0.0.1:8716/ y recarga después de cada compilación. Git contien
 - Brief inicial: disponible.
 - Prototipo local de Popsada con dos slides. Abrir `dist/index.html` después de compilar con `node scripts/build.mjs` desde esta carpeta.
 - Elegir slide, editar campos, agregar cada persona por separado y arrastrar bloques. La fecha y el tono se comparten. Título y horario se vinculan por defecto. Desactiva la vinculación para personalizarlos por slide. Usa Guardar antes de recargar y abre el HTML descargado para seguir editando. La copia local incluye las fuentes y los medios, mantenla en local.
-- El PNG toma el slide activo a 1080 × 1920 o su recorte central a 1080 × 1440. El PNG conserva el fotograma actual. Si hay video visible, Video graba el slide activo en tiempo real y sin audio, desde el inicio hasta la duración del clip más largo. Mantén la pestaña activa. Se intenta MP4 y se permite WebM si el navegador lo requiere.
+- PNG y video se renderizan a 2×. Story mide 2160 × 3840 px y Post mide 2160 × 2880 px. El PNG conserva el fotograma actual. Si hay video visible, Video graba el slide activo en tiempo real y sin audio, desde el inicio hasta la duración del clip más largo. Mantén la pestaña activa. Se intenta MP4 y se permite WebM si el navegador lo requiere.
 - Los archivos en public/fonts son locales. Las rutas exactas están en app/style.css. El HTML generado incluye fuentes de prueba y se mantiene fuera de Git.
 
 ## Tipografía y orden del carrusel

@@ -176,7 +176,7 @@ function variants(){
  if(!candidate){btn.disabled=true;node(btn,'span','Sin espacio');node(btn,'small',name);return}
  const preview=node(btn,'canvas')
  preview.width=540;preview.height=960-crop()
- preview.getContext('2d').scale(.5,.5)
+
  state.pages[page]=candidate
  try{draw(preview,candidate,crop())}finally{state.pages[page]=before}
  node(btn,'span',name)

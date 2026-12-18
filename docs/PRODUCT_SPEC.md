@@ -1,4 +1,4 @@
-# Flyer Studio 2026 · Especificación de la versión 0.9.0
+# Flyer Studio 2026 · Especificación de la versión 0.9.1
 
 ## Alcance
 
@@ -38,11 +38,11 @@ El highlight se redondea hacia arriba a columnas de 40 px. Por ejemplo, 106 px r
 
 Fecha permite mostrar el día, el número o los dos. Separar crea dos bloques con la misma fecha, y Reunir conserva el estilo del día y el tracking del número. Duplicar permite una fecha independiente.
 
-Paleta y fondo admite entre tres y seis tintas. El tono general rota todas y el tono individual modifica la tinta seleccionada. Las paletas compactas sustituyen el casi negro para conservar contraste en Diferencia. Los degradados lineal y reflejado usan dos tintas. El metálico añade una tercera automáticamente. Los bloques llevan un halo de 5 px al 24 %. Las cruces se dibujan al final en blanco opaco con Diferencia.
+Paleta y fondo admite entre tres y seis tintas. El tono general rota todas y el tono individual modifica la tinta seleccionada. Las paletas compactas sustituyen el casi negro para conservar contraste en Diferencia. Los degradados lineal y reflejado usan dos tintas. El metálico añade una tercera automáticamente. Los bloques llevan un halo exterior con desenfoque de 8 px al 32 % y una máscara que excluye el interior. Las cruces se dibujan al final en blanco opaco con Diferencia.
 
 ## Salida y persistencia
 
-El render usa Canvas y composición en Diferencia. Las imágenes y videos reciben semitono de 4 a 40 px. La máscara admite zoom y desplazamiento. Story mide 1080 × 1920 px y Post recorta 240 px arriba y abajo para producir 1080 × 1440 px.
+El render usa Canvas y composición en Diferencia. Las imágenes y videos reciben semitono de 4 a 40 px. La máscara admite zoom y desplazamiento. Story mide 1080 × 1920 px y Post recorta 240 px arriba y abajo para producir 1080 × 1440 px. PNG y video duplican la resolución a 2160 × 3840 y 2160 × 2880 px respectivamente para Story y Post.
 
 Guardar genera un HTML con carrusel y medios. Solo la compilación local incluye fuentes. Recargar sin guardar pierde la sesión. PNG y video producen el slide activo. El video se graba en tiempo real sin audio y depende de los formatos del navegador. El nombre se calcula con semana ISO, día o combinación y posición del slide.
 

@@ -22,9 +22,35 @@ function stops(l,mode=l.gradient){
  if(mode==='mirror')return [[0,a],[.5,b],[1,a]]
  return [[0,a],[1,b]]
 }
-function glow(c,i){
- c.shadowBlur=5
- c.shadowColor=color(i).replace(')',' / 24%)')
+const bleed=16
+const halo=document.createElement('canvas')
+const haloCtx=halo.getContext('2d')
+function outerGlow(c,l,x,y,w,h,density){
+ // Keep the source inside the buffer so renderers cannot cull its shadow.
+ const W=w*density,H=h*density
+ if(halo.width<W||halo.height<H){
+ halo.width=Math.max(W,halo.width);halo.height=Math.max(H,halo.height)
+ }
+ haloCtx.clearRect(0,0,W,H)
+ haloCtx.save()
+ haloCtx.shadowBlur=8*density
+ haloCtx.shadowColor=color(l.paper>=0?l.paper:l.ink).replace(')',' / 32%)')
+ haloCtx.drawImage(tile,0,0,W,H,0,0,W,H)
+ haloCtx.restore()
+ haloCtx.save()
+ haloCtx.globalCompositeOperation='destination-out'
+ haloCtx.drawImage(tile,0,0,W,H,0,0,W,H)
+ haloCtx.restore()
+ c.drawImage(halo,0,0,W,H,x,y,w,h)
+}
+const outputScale=2
+function outputSize(offset){
+ return [1080*outputScale,(1920-2*offset)*outputScale]
+}
+function outputCanvas(offset){
+ const canvas=document.createElement('canvas')
+ ;[canvas.width,canvas.height]=outputSize(offset)
+ return canvas
 }
 const message=t=>$('status').textContent=t
 let framing=null,paused=false
@@ -70,7 +96,6 @@ function drawText(c,text,font,x,y,w,h,ink,paper=-1,level=null,style=null){
  bounds.bottom=Math.max(bounds.bottom,base+k*m.actualBoundingBoxDescent+bounds.shift)
  }else{
  if(paper>=0){c.fillStyle=color(paper);c.fillRect(x,y,w,h)}
- if(style?.paper>=0||paper>=0)glow(c,ink)
  c.translate(x+Math.max(0,w-(right-x))*alignment/100,base);c.scale(k,k)
  c.fillStyle=color(ink)
  if(style?.gradient&&style.gradient!=='solid'){
@@ -91,12 +116,21 @@ function drawText(c,text,font,x,y,w,h,ink,paper=-1,level=null,style=null){
  c.restore()
 }
 let bounds=null,alignment=0
+const metrics=new WeakMap()
+function visualKey(l,p){
+ const {x,y,...style}=l
+ return JSON.stringify([style,state.date,l.key==='echo'?annotation(l,p):'',fontRevision])
+}
+let fontRevision=0
 function textBounds(l,p){
+ const key=visualKey(l,p),saved=metrics.get(l)
+ if(saved?.key===key)return {...saved.box}
  bounds={shift:(boxHeight(l,p)-textHeight(l,p))*(l.alignY||0)/100,right:l.w,top:0,bottom:boxHeight(l,p),minimum:0,width:l.w}
  bounds.date=l.key==='date'&&(!l.part||l.part==='both')
  renderType(tileCtx,l,p)
  if(bounds.date)bounds.minimum=gridWidth(bounds.day)+gridWidth(bounds.num)
  const box=bounds;bounds=null
+ metrics.set(l,{key,box:{...box}})
  return box
 }
 function renderType(c,l,p){
@@ -181,7 +215,17 @@ function drawMedia(c,l){
  }
 }
 // Compose each block once so its ink and highlight interact with the same backdrop.
+// Cache the two Difference passes separately. Positions do not affect the artwork.
+const rasters=new Map()
+let cachedPixels=0
+function snapshot(source,w,h){
+ const copy=document.createElement('canvas')
+ copy.width=w;copy.height=h
+ copy.getContext('2d').drawImage(source,0,0,w,h,0,0,w,h)
+ return copy
+}
 function composite(c,l,p,dx){
+ const source=l
  if(l.paper>=0&&slot(l.paper)===slot(l.ink))l={...l,paper:alternate(l.paper,l.ink)}
  const box=l.font?textBounds(l,p):{top:0,bottom:l.h,right:l.w}
  if(l.font){
@@ -189,21 +233,45 @@ function composite(c,l,p,dx){
  if(box.date)l={...l,numW:gridWidth(box.num)}
  if(width!==l.w){l={...l,w:width};box.right=width}
  }
- const top=Math.floor(box.top)-(l.font?2:0)
- const bottom=box.bottom
- const h=Math.ceil(bottom)-top+(l.font?2:0)
- const left=Math.max(0,-l.x-dx)
- const w=Math.min(1080-left-l.x-dx,Math.ceil(box.right)+(l.font?2:0)-left)
- if(w<=0)return
- if(tile.width<w||tile.height<h){
- tile.width=Math.max(w,tile.width);tile.height=Math.max(h,tile.height)
+ const x=l.x+dx
+ // Keep neighboring pixels available for blur at a carousel seam.
+ const left=Math.max(-bleed,-x-bleed)
+ const top=Math.max(Math.floor(box.top)-bleed,-l.y-bleed)
+ const w=Math.min(1080-x,Math.ceil(box.right))+bleed-left
+ const h=Math.min(1920-l.y,Math.ceil(box.bottom))+bleed-top
+ if(w<=0||h<=0)return
+ const density=Math.max(1,c.getTransform().a)
+ const W=w*density,H=h*density
+ const reusable=density===1&&l.key!=='media'&&W*H<=1200000
+ const key=reusable&&JSON.stringify([visualKey(source,p),state.hue,state.tones,state.count,left,top,W,H])
+ const saved=reusable&&rasters.get(source)
+ if(saved&&saved.key===key){
+ c.drawImage(saved.halo,x+left,l.y+top)
+ c.drawImage(saved.tile,x+left,l.y+top)
+ return
  }
- tileCtx.clearRect(0,0,w,h)
- tileCtx.save();tileCtx.translate(-l.x-left,-l.y-top);paint(tileCtx,l,p);tileCtx.restore()
- c.save()
- glow(c,l.paper>=0?l.paper:l.ink)
- c.drawImage(tile,0,0,w,h,l.x+dx+left,l.y+top,w,h)
- c.restore()
+ if(tile.width<W||tile.height<H){
+ tile.width=Math.max(W,tile.width);tile.height=Math.max(H,tile.height)
+ }
+ tileCtx.clearRect(0,0,W,H)
+ tileCtx.save()
+ tileCtx.scale(density,density)
+ tileCtx.translate(-l.x-left,-l.y-top)
+ paint(tileCtx,l,p)
+ tileCtx.restore()
+ if(l!==state.background&&!(l.key==='media'&&x<=0&&x+l.w>=1080&&l.y<=0&&l.y+l.h>=1920)){
+ outerGlow(c,l,x+left,l.y+top,w,h,density)
+ }
+ c.drawImage(tile,0,0,W,H,x+left,l.y+top,w,h)
+ if(reusable){
+ if(saved){rasters.delete(source);cachedPixels-=saved.size}
+ while(cachedPixels+W*H>6000000){
+ const first=rasters.keys().next().value
+ cachedPixels-=rasters.get(first).size;rasters.delete(first)
+ }
+ rasters.set(source,{key,size:W*H,tile:snapshot(tile,W,H),halo:snapshot(halo,W,H)})
+ cachedPixels+=W*H
+ }
 }
 function paint(c,l,p){
  const {w,h,key,font,ink,paper}=l
@@ -221,8 +289,7 @@ function paint(c,l,p){
  // The frame clips the centered artwork without stretching it.
  const rx=l.diameter/2,ry=rx*.75
  c.translate(w/2,h/2)
- if(paper>=0)glow(c,ink)
- c.strokeStyle=color(ink);c.lineWidth=1 // One output pixel at every diameter and crop.
+ c.strokeStyle=color(ink);c.lineWidth=1 // One design pixel at every diameter and crop.
  c.beginPath()
  for(let i=0;i<48;i++){
  const a=i*Math.PI/24
@@ -232,21 +299,21 @@ function paint(c,l,p){
  }
  c.restore()
 }
-function scene(index){
+function scene(index,pad=0){
  const result=[]
  state.pages.forEach((p,i)=>p.layers.forEach((l,n)=>{
  const dx=(i-index)*1080
- if((!state.pages[index].textOnly||l.font)&&l.visible&&l.x+dx<1080&&(l.x+dx+l.w>0||l.font&&l.x+dx+boxWidth(l,p)>0)&&(l.key!=='echo'||annotation(l,p).trim()))result.push({p,i,l,n,dx})
+ if((!state.pages[index].textOnly||l.font)&&l.visible&&l.x+dx<1080+pad&&(l.x+dx+l.w>-pad||l.font&&l.x+dx+boxWidth(l,p)>-pad)&&(l.key!=='echo'||annotation(l,p).trim()))result.push({p,i,l,n,dx})
  }))
  return result.sort((a,b)=>(a.l.z||0)-(b.l.z||0))
 }
 function draw(canvas,p,offset=0){
  const c=canvas.getContext('2d'),index=state.pages.indexOf(p)
- c.save();c.translate(0,-offset)
+ c.save();c.scale(canvas.width/1080,canvas.width/1080);c.translate(0,-offset)
  c.fillStyle=color(state.bg);c.fillRect(0,0,1080,1920)
  c.globalCompositeOperation='difference'
  if(!p.textOnly&&state.background)composite(c,{...state.background,w:1080*state.pages.length},p,-index*1080)
- for(const {l,p:owner,dx} of scene(index)){
+ for(const {l,p:owner,dx} of scene(index,bleed)){
  composite(c,l,owner,dx)
  }
  c.globalCompositeOperation='difference';c.fillStyle='#fff'
@@ -347,11 +414,17 @@ function typeControls(parent,l){
  parent.syncWidth()
  }
 }
+const sheetKeys=new WeakMap()
 function redraw(){
- $('options').syncWidth?.()
- updateNames()
+ if(!gesture?.moved){$('options').syncWidth?.();updateNames()}
  document.querySelectorAll('.sheet').forEach((el,i)=>{
- draw(el.querySelector('canvas'),state.pages[i],crop())
+ const p=state.pages[i],layers=scene(i,bleed)
+ const dynamic=(!p.textOnly&&state.background)||layers.some(({l})=>l.key==='media')
+ const key=dynamic?null:JSON.stringify([state.hue,state.bg,state.tones,state.count,state.date,fontRevision,p.textOnly,layers.map(({l,p,dx})=>[dx,l,l.key==='echo'?annotation(l,p):''])])
+ if(dynamic||sheetKeys.get(el)!==key){
+ draw(el.querySelector('canvas'),p,crop())
+ sheetKeys.set(el,key)
+ }
  const box=el.querySelector('.box'),l=item()
  el.classList.toggle('framing',!!framing);box.hidden=!l?.visible||l.locked||selected===-2
  if(!box.hidden)Object.assign(box.style,{left:(l.x+(page-i)*1080)*scale+'px',top:(l.y-crop())*scale+'px',width:boxWidth(l,current())*scale+'px',height:boxHeight(l,current())*scale+'px'})
@@ -359,7 +432,7 @@ function redraw(){
 }
 function fit(){
  const stage=$('stage'),height=1920-2*crop()
- $('dimensions').textContent='1080 × '+height
+ $('dimensions').textContent=outputSize(crop()).join(' × ')
  scale=mag*Math.max(.07,Math.min((stage.clientWidth-42)/(1080*state.pages.length),(stage.clientHeight-42)/height))
  document.querySelectorAll('.sheet').forEach(el=>{el.style.width=1080*scale+'px';el.style.height=height*scale+'px'})
  $('zoom').textContent=Math.round(scale*100)+'%'
@@ -911,9 +984,11 @@ function refresh(){
  if(Math.abs(wx)>0.1)l.px=clamp(Math.round(g.px+100*dx/wx),0,100)
  if(Math.abs(hy)>0.1)l.py=clamp(Math.round(g.py+100*dy/hy),0,100)
  }else if(selected>=0){
+ const x=l.x,y=l.y
  position(l,g.ox+dx,g.oy+dy)
+ if(l.x===x&&l.y===y)return
  }
- redraw()
+ scheduleRender()
  }
  el.onlostpointercapture=()=>gesture=null
  el.onpointerup=()=>{if(gesture?.moved&&!framing)transfer();gesture=null;syncSelection()}
@@ -967,7 +1042,7 @@ function updatePlayback(){
 let lastFrame=0
 function animate(t){
  if(!exporting&&!paused&&!document.hidden&&t-lastFrame>=40&&activeVideos.size){
- lastFrame=t;redraw()
+ lastFrame=t;scheduleRender()
  }
  requestAnimationFrame(animate)
 }
@@ -998,8 +1073,7 @@ $('minus').onclick=()=>{mag=Math.max(.4,mag/1.25);fit()}
 $('zoom').onclick=()=>{mag=1;fit()}
 $('export').onclick=async()=>{
  await document.fonts.ready
- const canvas=document.createElement('canvas'),offset=+$('format').value
- canvas.width=1080;canvas.height=1920-offset*2
+ const offset=crop(),canvas=outputCanvas(offset)
  try{
  draw(canvas,current(),offset)
  const a=document.createElement('a')
@@ -1008,7 +1082,7 @@ $('export').onclick=async()=>{
  const png=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'))
  if(!png)throw Error()
  a.href=URL.createObjectURL(png)
- a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);message('Slide '+number+' · PNG de 1080 × '+canvas.height+' px')
+ a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);message('Slide '+number+' · PNG de '+canvas.width+' × '+canvas.height+' px')
  }catch{message('No se pudo exportar. Abre el editor desde el servidor local.')}
 }
 function dataURL(file){
@@ -1071,7 +1145,7 @@ for(const b of $('tabs').children)b.onclick=()=>panel(b.dataset.tab)
 panel('content')
 function mobileTools(){
  const out=$('mobileOutput');out.replaceChildren()
- node(out,'h2','Exportar slide '+(page+1))
+ node(out,'h2','Slide '+(page+1)+' · '+outputSize(crop()).join(' × ')+' px')
  fileSettings(out)
  const select=$('format').cloneNode(true);select.id='mobileFormat';select.value=$('format').value
  select.onchange=()=>{$('format').value=select.value;refresh()}
@@ -1101,8 +1175,7 @@ let exporting=false
 $('movie').onclick=async()=>{
  const clips=videos()
  if(!clips.length||exporting)return
- const canvas=document.createElement('canvas'),offset=crop()
- canvas.width=1080;canvas.height=1920-2*offset
+ const offset=crop(),canvas=outputCanvas(offset)
  if(!window.MediaRecorder||!canvas.captureStream)return message('Este navegador no admite grabación de video.')
  const type=['video/mp4;codecs=avc1.42E033','video/mp4','video/webm;codecs=vp8','video/webm'].find(t=>MediaRecorder.isTypeSupported(t))
  if(!type)return message('No hay un formato de video compatible.')
@@ -1129,7 +1202,7 @@ $('movie').onclick=async()=>{
  if(cancelled)return
  const selectedPage=current(),name=filename()
  stream=canvas.captureStream(30)
- recorder=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:12000000})
+ recorder=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:36000000})
  const done=new Promise((resolve,reject)=>{
  recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)}
  recorder.onstop=resolve
@@ -1154,7 +1227,7 @@ $('movie').onclick=async()=>{
  if(!chunks.length)throw Error('empty')
  const ext=type.includes('mp4')?'mp4':'webm'
  downloadBlob(new Blob(chunks,{type:'video/'+ext}),name+'.'+ext)
- message(name+'.'+ext+' · sin audio')
+ message(name+'.'+ext+' · '+canvas.width+' × '+canvas.height+' px · sin audio')
  }catch{message('No se pudo grabar este video en el navegador.')}
  finally{
  clearInterval(timer);stream?.getTracks().forEach(t=>t.stop())
@@ -1308,7 +1381,7 @@ async function loadFonts(){
  try{
  const bytes=await f.arrayBuffer()
  await install(family,bytes)
- glyphCache.clear();refresh()
+ fontRevision++;glyphCache.clear();refresh()
  status.textContent='Solo sesión'
  if(db)try{
  await fontOp(db,'readwrite',s=>s.put(bytes,family))
@@ -1323,11 +1396,11 @@ async function loadFonts(){
  try{if(db)await fontOp(db,'readwrite',s=>s.clear())}
  catch{return message('No se pudo borrar el almacenamiento local.')}
  for(const face of loadedFonts.values())document.fonts.delete(face)
- loadedFonts.clear();glyphCache.clear()
+ loadedFonts.clear();fontRevision++;glyphCache.clear()
  for(const status of statuses)status.textContent='Sistema'
  refresh();message('Fuentes eliminadas de este navegador.')
  })
- glyphCache.clear();refresh()
+ fontRevision++;glyphCache.clear();refresh()
 }
 
 bindVariations()
@@ -1338,5 +1411,5 @@ if($('fontPanel')&&!draft){
 loadFonts()
 refresh()
 Promise.all([...fonts,'Extra','Mark'].map(f=>document.fonts.load('200px '+f))).then(()=>{
- glyphCache.clear();redraw();message('Retícula de 40 px · Paso de 20 px para bloques de esa altura.')
+ fontRevision++;glyphCache.clear();redraw();message('Retícula de 40 px · Paso de 20 px para bloques de esa altura.')
 }).catch(()=>message('Faltan fuentes locales. Revisa public/fonts.'))
