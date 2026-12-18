@@ -1,8 +1,16 @@
-# Flyer Studio 2026 · Especificación de la versión 7.1
+# Flyer Studio 2026 · Especificación de la versión 7.2
 
 ## Alcance
 
-Herramienta interna de Clandestina para producir un carrusel por evento. La familia inicial es Popsada. El asistente local aplica posiciones predefinidas y genera slides adicionales para el reparto. Admite tres DJs por grupo de slide y cinco Dolls por slide. Se revisa el resultado antes de exportar.
+Herramienta interna de Clandestina para producir un carrusel por evento. La familia inicial es Popsada. El asistente local compone la portada según el título y la fecha y genera slides adicionales para el reparto. Admite tres DJs por grupo de slide y cinco Dolls por slide. Se revisa el resultado antes de exportar.
+
+## Composición tipográfica
+
+La revisión visual de 174 referencias de baja resolución de 2026 orientó las reglas. Los carruseles iniciales repiten la cabecera. En las semanas intermedias aparecen franjas de nombres y logos al pie. En las últimas semanas cobran más peso el título, los pares de fecha y marca, y los tags pequeños cercanos a su fuente.
+
+Shuffle calcula las dimensiones en Canvas. Reserva las capas fijas y el texto que cruza desde otro slide. Agrupa el talento por categoría, ajusta tamaños y coloca los tags en huecos. Los highlights móviles vuelven al tamaño mínimo. El contenido gráfico se conserva oculto. Si falta espacio, la propuesta queda desactivada. En Nuevo se avisa qué slides requieren ajuste manual si tampoco cabe la alternativa Díptico.
+
+Las referencias y fuentes quedan fuera del sitio público. Las seis WOFF2 de la compilación local se leen de public/fonts según app/style.css.
 
 ## Editor
 

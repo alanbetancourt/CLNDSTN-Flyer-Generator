@@ -1,11 +1,11 @@
 .sheet{min-width:0;overflow:clip}
 .sheet canvas{max-width:100%}
-@font-face{font-family:Extra;src:url('../public/fonts/Sofachrome W05 ExtraLight It/Sofachrome W05 ExtraLight It.woff2')}
-@font-face{font-family:Mark;src:url('../public/fonts/Suisse BP Intl/SuisseBPIntl-Regular.otf')}
-@font-face{font-family:Suisse;src:url('../public/fonts/Suisse BP Intl/SuisseBPIntl-Bold.otf')}
-@font-face{font-family:Cardinal;src:url('../public/fonts/Cardinal Photo/CardinalPhoto-Light-Trial.otf')}
-@font-face{font-family:Skrappa;src:url('../public/fonts/WT Skrappa/WTSkrappaTRIAL-NarrowTight.otf')}
-@font-face{font-family:Sofa;src:url('../public/fonts/Sofachrome W05 Light/Sofachrome W05 Light.woff2')}
+@font-face{font-family:Extra;src:url('../public/fonts/Sofachrome_Italic.woff2')}
+@font-face{font-family:Mark;src:url('../public/fonts/Suisse_Regular.woff2')}
+@font-face{font-family:Suisse;src:url('../public/fonts/Suisse_Bold.woff2')}
+@font-face{font-family:Cardinal;src:url('../public/fonts/Cardinal_Light.woff2')}
+@font-face{font-family:Skrappa;src:url('../public/fonts/Skrappa_Narrow.woff2')}
+@font-face{font-family:Sofa;src:url('../public/fonts/Sofachrome_Light.woff2')}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 :root{--accent:#ff5824;--line:#d1d1ca;--ink:#20211f;--mono:11px/1.4 ui-monospace,Menlo,monospace}

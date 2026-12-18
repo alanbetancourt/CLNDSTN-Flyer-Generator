@@ -1051,11 +1051,18 @@ $('setup').onsubmit=e=>{
  }
  checkpoint()
  state={linked:true,date,pages,hue:state.hue,bg:state.bg}
+ const seed=1+Array.from(date+title).reduce((n,ch)=>(n*31+ch.codePointAt(0))%999999,0)
+ const pending=[]
+ for(const [i,p] of pages.entries()){
+ const arranged=compose(p,seed,i?1:0,i)??compose(p,seed,2,i)
+ if(arranged)pages[i]=arranged
+ else pending.push(i+1)
+ }
  page=0;selected=-1;mag=1
  $('wizard').close();refresh()
  panel(matchMedia('(max-width:880px)').matches?'output':'content')
  $('content').scrollTop=0
- message('Flyer listo. Deshacer recupera el proyecto anterior.')
+ message(pending.length?'Revisa el espacio en slides '+pending.join(', '):'Flyer listo. Deshacer recupera el proyecto anterior.')
 }
 
 

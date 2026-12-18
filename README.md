@@ -1,12 +1,16 @@
 # Clandestina Flyer Generator · 2026
 
-Versión 7.1 · Editor 2026. Editor interno en HTML, JavaScript y Canvas.
+Versión 7.2 · Editor 2026. Editor interno en HTML, JavaScript y Canvas.
 
 [Especificación vigente](docs/PRODUCT_SPEC.md) · [Decisiones](docs/DECISIONS.md) · [Cambios y pruebas](docs/RELEASE_6_1.md) · [Recursos](docs/ASSET_INTAKE.md)
 
 ## Shuffle layout
 
-En la barra superior, compara Izquierda, Centro, Derecha y Alternado. Se ajusta el texto visible al recorte del post respetando los bloques fijados. Si no hay espacio, reduce contenido o libera bloques. La opción Mostrar medios y ornamentos recupera el arte oculto. Deshacer recupera la composición previa.
+Nuevo prepara una Portada y usa Reparto para los slides siguientes. En Shuffle layout compara Portada (título dominante), Reparto (nombres centrados), Díptico (cabecera en dos columnas cuando cabe) y Escalera (nombres escalonados). Otras cuatro cambia la semilla. Para repetir una opción usa el mismo contenido, fuentes, bloques fijos, modo y semilla.
+
+Prueba de geometría con métricas simuladas mediante `node scripts/test-layout.mjs`.
+
+Se ajusta el texto visible al recorte del post respetando los bloques fijados. Si no hay espacio, reduce contenido o libera bloques. La opción Mostrar medios y ornamentos recupera el arte oculto. Deshacer recupera la composición previa.
 
 Las capas de 20 px avanzan de 20 en 20. El resto conserva la retícula de 40 px. En Bloque elige tinta sólida o un gradiente lineal, reflejado o metálico. La marca CLNDSTN® usa Suisse Regular. El highlight del radial cubre el recuadro entero.
 
