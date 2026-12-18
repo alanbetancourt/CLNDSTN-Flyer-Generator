@@ -22,34 +22,14 @@ function stops(l,mode=l.gradient){
  if(mode==='mirror')return [[0,a],[.5,b],[1,a]]
  return [[0,a],[1,b]]
 }
-const bleed=16
-const halo=document.createElement('canvas')
-const haloCtx=halo.getContext('2d')
-function outerGlow(c,l,x,y,w,h,density){
- // Keep the source inside the buffer so renderers cannot cull its shadow.
- const W=w*density,H=h*density
- if(halo.width<W||halo.height<H){
- halo.width=Math.max(W,halo.width);halo.height=Math.max(H,halo.height)
- }
- haloCtx.clearRect(0,0,W,H)
- haloCtx.save()
- haloCtx.shadowBlur=8*density
- haloCtx.shadowColor=color(l.paper>=0?l.paper:l.ink).replace(')',' / 32%)')
- haloCtx.drawImage(tile,0,0,W,H,0,0,W,H)
- haloCtx.restore()
- haloCtx.save()
- haloCtx.globalCompositeOperation='destination-out'
- haloCtx.drawImage(tile,0,0,W,H,0,0,W,H)
- haloCtx.restore()
- c.drawImage(halo,0,0,W,H,x,y,w,h)
-}
-const outputScale=2
-function outputSize(offset){
+const bleed=2 // rounding allowance for glyph edges
+const pngScale=5,videoScale=2
+function outputSize(offset,outputScale=pngScale){
  return [1080*outputScale,(1920-2*offset)*outputScale]
 }
-function outputCanvas(offset){
+function outputCanvas(offset,density=pngScale){
  const canvas=document.createElement('canvas')
- ;[canvas.width,canvas.height]=outputSize(offset)
+ ;[canvas.width,canvas.height]=outputSize(offset,density)
  return canvas
 }
 const message=t=>$('status').textContent=t
@@ -215,7 +195,7 @@ function drawMedia(c,l){
  }
 }
 // Compose each block once so its ink and highlight interact with the same backdrop.
-// Cache the two Difference passes separately. Positions do not affect the artwork.
+// Cache only preview pixels. Render exports from the original layer data.
 const rasters=new Map()
 let cachedPixels=0
 function snapshot(source,w,h){
@@ -234,7 +214,6 @@ function composite(c,l,p,dx){
  if(width!==l.w){l={...l,w:width};box.right=width}
  }
  const x=l.x+dx
- // Keep neighboring pixels available for blur at a carousel seam.
  const left=Math.max(-bleed,-x-bleed)
  const top=Math.max(Math.floor(box.top)-bleed,-l.y-bleed)
  const w=Math.min(1080-x,Math.ceil(box.right))+bleed-left
@@ -246,30 +225,31 @@ function composite(c,l,p,dx){
  const key=reusable&&JSON.stringify([visualKey(source,p),state.hue,state.tones,state.count,left,top,W,H])
  const saved=reusable&&rasters.get(source)
  if(saved&&saved.key===key){
- c.drawImage(saved.halo,x+left,l.y+top)
  c.drawImage(saved.tile,x+left,l.y+top)
  return
  }
- if(tile.width<W||tile.height<H){
- tile.width=Math.max(W,tile.width);tile.height=Math.max(H,tile.height)
+ // Bound the working surface when a layer spans the whole master.
+ const rows=density>videoScale?Math.min(h,192):h
+ if(tile.width<W||tile.height<rows*density){
+ tile.width=Math.max(W,tile.width);tile.height=Math.max(rows*density,tile.height)
  }
- tileCtx.clearRect(0,0,W,H)
+ for(let row=0;row<h;row+=rows){
+ const height=Math.min(rows,h-row)
+ tileCtx.clearRect(0,0,W,height*density)
  tileCtx.save()
  tileCtx.scale(density,density)
- tileCtx.translate(-l.x-left,-l.y-top)
+ tileCtx.translate(-l.x-left,-l.y-top-row)
  paint(tileCtx,l,p)
  tileCtx.restore()
- if(l!==state.background&&!(l.key==='media'&&x<=0&&x+l.w>=1080&&l.y<=0&&l.y+l.h>=1920)){
- outerGlow(c,l,x+left,l.y+top,w,h,density)
+ c.drawImage(tile,0,0,W,height*density,x+left,l.y+top+row,w,height)
  }
- c.drawImage(tile,0,0,W,H,x+left,l.y+top,w,h)
  if(reusable){
  if(saved){rasters.delete(source);cachedPixels-=saved.size}
  while(cachedPixels+W*H>6000000){
  const first=rasters.keys().next().value
  cachedPixels-=rasters.get(first).size;rasters.delete(first)
  }
- rasters.set(source,{key,size:W*H,tile:snapshot(tile,W,H),halo:snapshot(halo,W,H)})
+ rasters.set(source,{key,size:W*H,tile:snapshot(tile,W,H)})
  cachedPixels+=W*H
  }
 }
@@ -432,7 +412,7 @@ function redraw(){
 }
 function fit(){
  const stage=$('stage'),height=1920-2*crop()
- $('dimensions').textContent=outputSize(crop()).join(' × ')
+ $('dimensions').textContent='PNG '+outputSize(crop()).join(' × ')
  scale=mag*Math.max(.07,Math.min((stage.clientWidth-42)/(1080*state.pages.length),(stage.clientHeight-42)/height))
  document.querySelectorAll('.sheet').forEach(el=>{el.style.width=1080*scale+'px';el.style.height=height*scale+'px'})
  $('zoom').textContent=Math.round(scale*100)+'%'
@@ -1071,19 +1051,35 @@ $('remove').onclick=()=>{checkpoint();state.pages.splice(page,1);page=Math.max(p
 $('plus').onclick=()=>{mag=Math.min(6,mag*1.25);fit()}
 $('minus').onclick=()=>{mag=Math.max(.4,mag/1.25);fit()}
 $('zoom').onclick=()=>{mag=1;fit()}
+let writingPNG=false
 $('export').onclick=async()=>{
- await document.fonts.ready
- const offset=crop(),canvas=outputCanvas(offset)
+ if(writingPNG)return
+ writingPNG=true
  try{
- draw(canvas,current(),offset)
- const a=document.createElement('a')
- const number=page+1
- a.download=filename()+'.png'
+ await document.fonts.ready
+ const offset=crop(),p=current(),name=filename(),number=page+1
+ for(const density of [pngScale,videoScale]){
+ let canvas
+ try{
+ canvas=outputCanvas(offset,density)
+ const ctx=canvas.getContext('2d')
+ if(!ctx)continue
+ draw(canvas,p,offset)
+ if(ctx.isContextLost?.()||tileCtx.isContextLost?.()||ctx.getImageData(0,0,1,1).data[3]!==255)continue
  const png=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'))
- if(!png)throw Error()
- a.href=URL.createObjectURL(png)
- a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);message('Slide '+number+' · PNG de '+canvas.width+' × '+canvas.height+' px')
- }catch{message('No se pudo exportar. Abre el editor desde el servidor local.')}
+ if(!png)continue
+ downloadBlob(png,name+'.png')
+ message('Slide '+number+' · PNG de '+canvas.width+' × '+canvas.height+' px'+(density<pngScale?' · Este dispositivo no pudo generar 5×.':''))
+ return
+ }catch(error){if(density===videoScale)throw error}
+ finally{
+ if(canvas)canvas.width=canvas.height=1
+ tile.width=tile.height=1
+ }
+ }
+ throw Error('PNG')
+ }catch{message('No se pudo exportar el PNG. Revisa la memoria disponible y los medios.')}
+ finally{writingPNG=false}
 }
 function dataURL(file){
  return new Promise((resolve,reject)=>{
@@ -1145,7 +1141,7 @@ for(const b of $('tabs').children)b.onclick=()=>panel(b.dataset.tab)
 panel('content')
 function mobileTools(){
  const out=$('mobileOutput');out.replaceChildren()
- node(out,'h2','Slide '+(page+1)+' · '+outputSize(crop()).join(' × ')+' px')
+ node(out,'h2','Slide '+(page+1)+' · PNG '+outputSize(crop()).join(' × ')+' px')
  fileSettings(out)
  const select=$('format').cloneNode(true);select.id='mobileFormat';select.value=$('format').value
  select.onchange=()=>{$('format').value=select.value;refresh()}
@@ -1175,7 +1171,7 @@ let exporting=false
 $('movie').onclick=async()=>{
  const clips=videos()
  if(!clips.length||exporting)return
- const offset=crop(),canvas=outputCanvas(offset)
+ const offset=crop(),canvas=outputCanvas(offset,videoScale)
  if(!window.MediaRecorder||!canvas.captureStream)return message('Este navegador no admite grabación de video.')
  const type=['video/mp4;codecs=avc1.42E033','video/mp4','video/webm;codecs=vp8','video/webm'].find(t=>MediaRecorder.isTypeSupported(t))
  if(!type)return message('No hay un formato de video compatible.')
