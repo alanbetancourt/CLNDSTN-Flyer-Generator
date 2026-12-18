@@ -58,6 +58,8 @@ function supported(c,font,text){
 function drawText(c,text,font,x,y,w,h,ink,paper=-1,level=null,style=null){
  if(!text.trim())return
  c.save()
+ const registered=level==='mark'&&text.endsWith('®')
+ if(registered)text=text.slice(0,-1)
  text=supported(c,font,text)
  c.font='1000px '+font+', Arial'
  c.textBaseline='alphabetic'
@@ -73,6 +75,16 @@ function drawText(c,text,font,x,y,w,h,ink,paper=-1,level=null,style=null){
  const start=m.actualBoundingBoxLeft
  const base=y+h
  let right=x+k*(start+m.actualBoundingBoxRight+(nativeSpacing?0:amount*(Array.from(text).length-1)))
+ let superscript
+ if(registered){
+ c.save();if(nativeSpacing)c.letterSpacing='0px'
+ const r=c.measureText('®')
+ const factor=cap*.48/Math.max(1,r.actualBoundingBoxAscent+r.actualBoundingBoxDescent)
+ const offset=(right-x)/k+cap*.09
+ superscript={factor,offset,base:r.actualBoundingBoxAscent-cap/factor,left:r.actualBoundingBoxLeft}
+ right=x+k*(offset+factor*(r.actualBoundingBoxLeft+r.actualBoundingBoxRight))
+ c.restore()
+ }
  let pair
  if(digits){
  const [a,b]=Array.from(text,ch=>c.measureText(ch))
@@ -109,6 +121,12 @@ function drawText(c,text,font,x,y,w,h,ink,paper=-1,level=null,style=null){
  c.fillText(ch,start+c.measureText(prefix).width-c.measureText(ch).width+i++*amount,0)
  }
  }
+ }
+ if(!bounds&&superscript){
+ const {factor,offset,base,left}=superscript
+ c.translate(offset,0);c.scale(factor,factor)
+ if(nativeSpacing)c.letterSpacing='0px'
+ c.fillText('®',left,base)
  }
  c.restore()
 }
@@ -469,14 +487,16 @@ function fit(){
  redraw()
 }
 function checkpoint(){
- historyBack.push(structuredClone({state,page,selected}));if(historyBack.length>50)historyBack.shift()
+ historyBack.push(structuredClone({state,page,selected,format:crop()}));if(historyBack.length>50)historyBack.shift()
  future=[];buttons()
 }
 function buttons(){$('undo').disabled=!historyBack.length;$('redo').disabled=!future.length}
 function travel(from,to){
  if(!from.length)return
- to.push(structuredClone({state,page,selected}))
- ;({state,page,selected}=from.pop());refresh();message(from===historyBack?'Cambio deshecho.':'Cambio restaurado.')
+ to.push(structuredClone({state,page,selected,format:crop()}))
+ const previous=from.pop()
+ $('format').value=previous.format
+ ;({state,page,selected}=previous);refresh();message(from===historyBack?'Cambio deshecho.':'Cambio restaurado.')
 }
 function node(parent,tag,text='',cls=''){
  const n=document.createElement(tag);n.className=cls;n.textContent=text;parent.append(n);return n
@@ -549,15 +569,23 @@ function blockActions(el,l){
  insert(copy)
  panel('block')
  })
- action(row,'Eliminar',()=>{
+ action(row,'Eliminar',deleteSelection)
+}
+function deleteSelection(){
+ const l=item()
+ if(!l||l.locked||gesture)return
+ const remove=activeGroup()?multi:new Set([l])
  checkpoint()
- const layers=current().layers
- layers.splice(selected,1)
- if(groups[l.key]&&!layers.some(a=>a.key===l.key)){
- for(const a of layers)if(a.group===l.key)a.visible=false
+ if(selected===-2)delete state.background
+ else{
+ const p=current()
+ p.layers=p.layers.filter(a=>!remove.has(a))
+ for(const a of remove)if(groups[a.key]&&!p.layers.some(b=>b.key===a.key)){
+ for(const b of p.layers)if(b.group===a.key)b.visible=false
  }
- selected=-1;refresh();panel('content')
- })
+ }
+ selected=-1;multi.clear();framing=null;refresh();panel('content')
+ message('Selección eliminada · Puedes deshacer el cambio.')
 }
 function ornamentControls(el,l){
  toggle(el,'Visible',l.visible,v=>l.visible=v)
@@ -846,7 +874,7 @@ function fields(){
  })
  }
  fileSettings(info)
- if(current().textOnly)action(parent,'Mostrar medios y ornamentos',()=>{checkpoint();delete current().textOnly;refresh()}).className='restoreArt'
+ if(current().textOnly)action(parent,'Mostrar medios y formas',()=>{checkpoint();delete current().textOnly;refresh()}).className='restoreArt'
 
  function bank(key){
  parent=node(root,'div','','bank')
@@ -920,7 +948,7 @@ function fields(){
  $('fields').querySelector('.selected textarea').focus()
  }).className='addLayer'
  const ornaments=layers.filter(l=>['star','rect'].includes(l.key))
- bank('art');node(parent,'h2','Ornamentos')
+ bank('art');node(parent,'h2','Formas')
  const tray=node(parent,'div','','compact')
  ornaments.forEach((l,i)=>{
  const b=action(tray,l.key==='rect'?'▬':l.shape==='ellipse'?'✺':'✳',()=>{revealArt();selected=layers.indexOf(l);fields();controls();redraw();panel('block')})
@@ -1337,7 +1365,7 @@ $('save').onclick=async()=>{
  }
  const copy=document.documentElement.cloneNode(true)
  copy.querySelectorAll('#fontPanel label,#fontPanel button').forEach(n=>n.remove())
- for(const id of ['basicFields','thumbs','mobileOutput','strip','pages','options','fields','rack','palette','inkSetup','bg','status'])copy.querySelector('#'+id).replaceChildren()
+ for(const id of ['catalog','basicFields','thumbs','mobileOutput','strip','pages','options','fields','rack','palette','inkSetup','bg','status'])copy.querySelector('#'+id).replaceChildren()
  copy.querySelector('#save').disabled=false
  copy.querySelector('#draft').textContent=JSON.stringify(snapshot).replaceAll('<','\\u003c')
  const a=document.createElement('a')
@@ -1472,9 +1500,14 @@ if(draft){
  }
 }
 document.addEventListener('keydown',e=>{
- if(exporting||$('delivery').open)return
+ if(exporting||document.querySelector('dialog[open]')||e.isComposing)return
  if(e.key==='Escape'){multi.clear();framing=null;if(selected===-2)selected=-1;refresh();return}
- if(e.target.matches('input,select,textarea'))return
+ if(e.target.isContentEditable||e.target.matches('input:not([type=checkbox],[type=range]),select,textarea'))return
+ if(['Delete','Backspace'].includes(e.key)&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
+ if(item()){e.preventDefault();if(!e.repeat)deleteSelection()}
+ return
+ }
+ if(e.target.matches('input'))return
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){
  e.preventDefault();$(e.shiftKey?'redo':'undo').click();return
  }
@@ -1552,6 +1585,117 @@ async function loadFonts(){
  fontRevision++;glyphCache.clear();refresh()
 }
 
+
+// Keep library previews separate so browsing never reads every saved video.
+const library=$('library'),catalog=$('catalog'),notice=$('libraryStatus')
+let savingTemplate=false
+async function templateDB(stores,mode,operation){
+ const db=await new Promise((resolve,reject)=>{
+ const req=indexedDB.open('clndstn-templates',1)
+ req.onupgradeneeded=()=>{for(const name of ['cards','projects'])req.result.createObjectStore(name)}
+ req.onerror=()=>reject(req.error)
+ req.onsuccess=()=>resolve(req.result)
+ })
+ try{
+ return await new Promise((resolve,reject)=>{
+ const tx=db.transaction(stores,mode)
+ tx.onabort=()=>reject(tx.error)
+ try{
+ const request=operation(tx)
+ tx.oncomplete=()=>resolve(request?.result)
+ }catch(error){tx.abort();reject(error)}
+ })
+ }finally{db.close()}
+}
+const readTemplates=(store,key)=>templateDB([store],'readonly',tx=>key?tx.objectStore(store).get(key):tx.objectStore(store).getAll())
+function writeTemplate(id,card,project){
+ return templateDB(['cards','projects'],'readwrite',tx=>{
+ const meta=tx.objectStore('cards'),body=tx.objectStore('projects')
+ if(!card){meta.delete(id);body.delete(id);return}
+ meta.put(card,id)
+ if(project)body.put(project,id)
+ })
+}
+async function saveTemplate(name,id=crypto.randomUUID()){
+ const ids=new Set(state.pages.flatMap(p=>p.layers.map(l=>l.id)))
+ ids.add(state.background?.id)
+ const media=[]
+ for(const key of ids)if(key){
+ const file=files.get(key)
+ if(!file)throw Error('Falta un medio. Vuelve a cargarlo antes de guardar.')
+ media.push([key,file])
+ }
+ const preview=document.createElement('canvas')
+ preview.width=180;preview.height=(1920-2*crop())/6
+ draw(preview,state.pages[0],crop())
+ const card={id,name,updated:Date.now(),count:state.pages.length,format:crop(),src:preview.toDataURL('image/png')}
+ await writeTemplate(id,card,{version:1,state:structuredClone(state),page,format:crop(),media})
+ $('templateName').value=''
+}
+async function useTemplate(id){
+ const project=await readTemplates('projects',id)
+ if(project?.version!==1)throw Error('No se pudo abrir esta plantilla.')
+ const map=new Map()
+ for(const [key,file] of project.media){
+ const src=typeof file==='string'?file:URL.createObjectURL(file)
+ const fresh=typeof file==='string'?crypto.randomUUID():src
+ map.set(key,fresh);files.set(fresh,file)
+ loadMedia(fresh,src,typeof file==='string'?file.startsWith('data:video/'):file.type.startsWith('video/'),redraw)
+ }
+ checkpoint()
+ state=project.state;page=project.page;selected=-1;multi.clear();framing=null
+ for(const layer of [...state.pages.flatMap(p=>p.layers),state.background])if(layer?.id)layer.id=map.get(layer.id)
+ $('format').value=project.format
+ library.close();refresh();panel('content');navigate('event')
+ message('Copia abierta · Deshacer recupera el flyer anterior.')
+}
+async function libraryTask(fn,success=''){
+ if(savingTemplate)return
+ savingTemplate=true;notice.textContent='Procesando…'
+ $('libraryBody').inert=true
+ try{
+ await fn()
+ if(!library.open)return
+ const cards=await readTemplates('cards')
+ catalog.replaceChildren()
+ notice.textContent=success||(!cards.length?'Guarda tu primer diseño para reutilizarlo.':'')
+ for(const card of cards.sort((a,b)=>b.updated-a.updated)){
+ const {id,name}=card
+ const row=node(catalog,'article')
+ const image=node(row,'img');image.src=card.src;image.alt=''
+ const info=node(row,'div')
+ node(info,'h3',name)
+ node(info,'small',(card.format?'Post':'Story')+' · '+card.count+' slide'+(card.count===1?'':'s')+' · '+new Date(card.updated).toLocaleDateString('es-MX'))
+ action(info,'Usar copia',()=>libraryTask(()=>useTemplate(id))).className='accent'
+ const more=node(info,'details')
+ node(more,'summary','Administrar')
+ action(more,'Actualizar con el flyer actual',()=>{
+ if(confirm('¿Reemplazar «'+name+'» con el flyer actual?'))libraryTask(()=>saveTemplate(name,id),'Plantilla actualizada.')
+ })
+ action(more,'Renombrar',()=>{
+ const next=prompt('Nombre de la plantilla',name)?.trim()
+ if(next)libraryTask(()=>writeTemplate(id,{...card,name:next.slice(0,64)}),'Nombre actualizado.')
+ })
+ action(more,'Eliminar',()=>{
+ if(confirm('¿Eliminar «'+name+'» de este dispositivo?'))libraryTask(()=>writeTemplate(id,null),'Plantilla eliminada.')
+ })
+ }
+ }catch(error){
+ notice.textContent=error.name==='QuotaExceededError'?'Espacio insuficiente. Libera espacio o guarda un HTML.':error.name==='Error'?error.message:'No se pudo acceder a las plantillas. Revisa el almacenamiento del navegador.'
+ }finally{savingTemplate=false;$('libraryBody').inert=false}
+}
+$('templates').onclick=()=>{
+ library.showModal()
+ libraryTask(()=>document.fonts.ready)
+}
+$('newTemplate').onsubmit=e=>{
+ e.preventDefault()
+ const name=$('templateName').value.trim()
+ if(name)libraryTask(()=>saveTemplate(name),'Plantilla guardada.')
+}
+$('closeLibrary').onclick=()=>library.close()
+library.oncancel=e=>{if(savingTemplate)e.preventDefault()}
+library.onclose=()=>catalog.replaceChildren()
 
 new ResizeObserver(fit).observe($('stage'))
 if($('fontPanel')&&!draft){
