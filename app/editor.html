@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CLNDSTN · Flyer Generator</title>
+<title>CLNDSTN · Flyer Generator · 0.8.0</title>
 <link rel="stylesheet" href="../app/style.css">
 <header><strong>CLNDSTN</strong><span class="edition">FLYER STUDIO &nbsp; / &nbsp; 26</span><div class="space"></div>
 <button id="mix"><svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none"><path d="M2 5h5l10 14h5m-4-4 4 4-4 4M2 19h5l3-4m4-6 3-4h5m-4-4 4 4-4 4"/></svg> Shuffle<span>layout</span></button><button id="guide" title="Nuevo flyer guiado"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18M6 6l12 12M6 18 18 6"/></svg><span>Nuevo</span></button><button id="undo" title="Deshacer"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l-6 6 6 6 M3 11h11q7 0 7 8"/></svg></button><button id="redo" title="Rehacer"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l6 6-6 6 M21 11H10q-7 0-7 8"/></svg></button>
@@ -8,7 +8,7 @@
 <button id="save" title="Descargar una copia editable"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3h13l4 4v14H4z M8 3v6h8V3 M8 21v-7h9v7"/></svg>Guardar</button><button id="movie" hidden>Video</button><button id="export" class="accent"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5 M4 15v6h16v-6"/></svg>Exportar PNG</button></header>
 <main>
 <aside id="content"><h2 class="panelTitle"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7l9-4 9 4-9 4zM3 12l9 4 9-4M3 17l9 4 9-4"/></svg>Contenido <span id="count"></span></h2><details id="basic" class="talent setup"><summary>Datos del slide</summary><label><input type="checkbox" id="linked" checked> Vincular título y horario</label><div id="basicFields"></div></details><details class="talent setup"><summary>Paleta y fondo</summary><div id="colors"><h2>Paleta <button id="random">Mezclar</button></h2><div id="palette"></div>
-<label>Tono<input id="hue" type="range" min="0" max="360"></label>
+<div id="inkSetup"></div><label>Tono general<input id="hue" type="range" min="0" max="360"></label>
 <h2>Fondo común <span id="number"></span></h2><div id="bg"></div></div></details><!-- fonts --><div id="fields"></div>
 </aside>
 <aside id="inspector"><div id="block"><h2 class="panelTitle"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h7m5 0h6M3 18h3m5 0h10M10 4h5v4h-5zM6 16h5v4H6z"/></svg>Bloque</h2>

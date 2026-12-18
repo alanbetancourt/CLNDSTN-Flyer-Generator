@@ -16,10 +16,14 @@ function textBounds(l,p){
  const cap=l.cap??l.h
  return {minimum:cap*(l.key==='date'?7:t.length*.87),top:-1,bottom:boxHeight(l)+Math.ceil(.2*cap)}
 }
-const boxWidth=(l,p)=>Math.max(l.highlightW||0,Math.ceil(textBounds(l,p).minimum))
-Object.assign(this,{initial,compose,boxWidth,textBounds,addNeighbor:l=>neighbors.push({l,p:initial.pages[1],dx:1080})})
+const boxWidth=(l,p)=>typeWidth(l,textBounds(l,p).minimum)
+Object.assign(this,{typeWidth,initial,compose,boxWidth,textBounds,addNeighbor:l=>neighbors.push({l,p:initial.pages[1],dx:1080})})
 `,context)
 const {initial,compose,boxWidth,textBounds,addNeighbor}=context
+for(const [raw,w] of [[106,120],[120,120],[122,160],[480,480],[481,520]]){
+ assert.equal(context.typeWidth({paper:1},raw),w)
+ assert.equal(context.typeWidth({paper:-1},raw),raw)
+}
 const original=JSON.stringify(initial)
 function check(p){
  assert.ok(p?.textOnly)

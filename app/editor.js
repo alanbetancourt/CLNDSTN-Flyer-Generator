@@ -4,7 +4,28 @@ const draft=JSON.parse($('draft').textContent),files=new Map()
 const crop=()=>+$('format').value
 let state=draft?.state??structuredClone(initial),page=draft?.page??0,selected=-1,scale=1,mag=1,historyBack=[],future=[],target,gesture
 const current=()=>state.pages[page],item=()=>selected===-2?state.background:current().layers[selected]
-const color=i=>palette(state.hue)[i]
+const slot=i=>paletteSlot(i,state.count||6)
+function color(i){
+ const index=slot(i)
+ // In Difference the near-black ink is almost transparent. Use a light ink in compact sets.
+ const base=state.count===3&&index===1?3:state.count===4&&index===1?4:state.count===5&&index===1?5:index
+ return palette(state.hue+(state.tones?.[index]||0))[base]
+}
+function inks(){return Array.from({length:state.count||6},(_,i)=>i)}
+function alternate(i,avoid){
+ return slot(i)!==slot(avoid)?slot(i):inks().find(n=>n!==slot(avoid))
+}
+function stops(l,mode=l.gradient){
+ const a=slot(l.ink),b=alternate(l.endInk??(a+2)%6,a)
+ const c=inks().find(i=>i!==a&&i!==b)
+ if(mode==='metal')return [[0,a],[.28,b],[.44,c],[.48,b],[.5,a],[.72,b],[.94,a],[1,c]]
+ if(mode==='mirror')return [[0,a],[.5,b],[1,a]]
+ return [[0,a],[1,b]]
+}
+function glow(c,i){
+ c.shadowBlur=5
+ c.shadowColor=color(i).replace(')',' / 24%)')
+}
 const message=t=>$('status').textContent=t
 let framing=null,paused=false
 const glyphCache=new Map()
@@ -44,17 +65,18 @@ function drawText(c,text,font,x,y,w,h,ink,paper=-1,level=null,style=null){
  if(bounds){
  bounds.right=Math.max(bounds.right,right)
  bounds.minimum=Math.max(bounds.minimum,(right-x)*bounds.width/w)
+ if(bounds.date)bounds[x?'num':'day']=right-x
  bounds.top=Math.min(bounds.top,base-k*m.actualBoundingBoxAscent+bounds.shift)
  bounds.bottom=Math.max(bounds.bottom,base+k*m.actualBoundingBoxDescent+bounds.shift)
  }else{
  if(paper>=0){c.fillStyle=color(paper);c.fillRect(x,y,w,h)}
+ if(style?.paper>=0||paper>=0)glow(c,ink)
  c.translate(x+Math.max(0,w-(right-x))*alignment/100,base);c.scale(k,k)
  c.fillStyle=color(ink)
  if(style?.gradient&&style.gradient!=='solid'){
  const vertical=style.vertical
  const gradient=c.createLinearGradient(0,-cap,vertical?0:(right-x)/k,vertical?0:-cap)
- const stops={linear:[0,2],mirror:[0,2,0],metal:[0,1,3,1,0]}[style.gradient]
- stops.forEach((offset,i)=>gradient.addColorStop(i/(stops.length-1),color((ink+offset)%6)))
+ stops(style).forEach(([pos,i])=>gradient.addColorStop(pos,color(i)))
  c.fillStyle=gradient
  }
  if(nativeSpacing||!amount)c.fillText(text,start,0)
@@ -71,7 +93,9 @@ function drawText(c,text,font,x,y,w,h,ink,paper=-1,level=null,style=null){
 let bounds=null,alignment=0
 function textBounds(l,p){
  bounds={shift:(boxHeight(l,p)-textHeight(l,p))*(l.alignY||0)/100,right:l.w,top:0,bottom:boxHeight(l,p),minimum:0,width:l.w}
+ bounds.date=l.key==='date'&&(!l.part||l.part==='both')
  renderType(tileCtx,l,p)
+ if(bounds.date)bounds.minimum=gridWidth(bounds.day)+gridWidth(bounds.num)
  const box=bounds;bounds=null
  return box
 }
@@ -82,8 +106,14 @@ function renderType(c,l,p){
  alignment=l.alignX||0
  if(l.key==='date'){
  const [day,num]=dateParts(l.date||state.date)
- drawText(c,day,l.font,0,0,l.w*.66,cap,l.ink,-1,l.tracking,l)
- drawText(c,num,'Extra',l.w*.66,0,l.w*.34,cap,0,2,l.numberTracking)
+ if(l.part==='day')drawText(c,day,l.font,0,0,l.w,cap,l.ink,-1,l.tracking,l)
+ else if(l.part==='number')drawText(c,num,'Extra',0,0,l.w,cap,l.ink,-1,l.numberTracking,l)
+ else{
+ const numberPaper=alternate(2,0)
+ const numberW=bounds?0:l.numW
+ drawText(c,day,l.font,0,0,bounds?l.w*.66:l.w-numberW,cap,l.ink,-1,l.tracking,l)
+ drawText(c,num,'Extra',bounds?l.w*.66:l.w-numberW,0,bounds?l.w*.34:numberW,cap,0,numberPaper,l.numberTracking)
+ }
  }else typeset(c,l,p)
  c.restore();alignment=0
 }
@@ -152,9 +182,11 @@ function drawMedia(c,l){
 }
 // Compose each block once so its ink and highlight interact with the same backdrop.
 function composite(c,l,p,dx){
+ if(l.paper>=0&&slot(l.paper)===slot(l.ink))l={...l,paper:alternate(l.paper,l.ink)}
  const box=l.font?textBounds(l,p):{top:0,bottom:l.h,right:l.w}
  if(l.font){
- const width=Math.max(l.highlightW||0,Math.ceil(box.minimum),1)
+ const width=typeWidth(l,box.minimum)
+ if(box.date)l={...l,numW:gridWidth(box.num)}
  if(width!==l.w){l={...l,w:width};box.right=width}
  }
  const top=Math.floor(box.top)-(l.font?2:0)
@@ -168,7 +200,10 @@ function composite(c,l,p,dx){
  }
  tileCtx.clearRect(0,0,w,h)
  tileCtx.save();tileCtx.translate(-l.x-left,-l.y-top);paint(tileCtx,l,p);tileCtx.restore()
+ c.save()
+ glow(c,l.paper>=0?l.paper:l.ink)
  c.drawImage(tile,0,0,w,h,l.x+dx+left,l.y+top,w,h)
+ c.restore()
 }
 function paint(c,l,p){
  const {w,h,key,font,ink,paper}=l
@@ -186,6 +221,7 @@ function paint(c,l,p){
  // The frame clips the centered artwork without stretching it.
  const rx=l.diameter/2,ry=rx*.75
  c.translate(w/2,h/2)
+ if(paper>=0)glow(c,ink)
  c.strokeStyle=color(ink);c.lineWidth=1 // One output pixel at every diameter and crop.
  c.beginPath()
  for(let i=0;i<48;i++){
@@ -213,9 +249,9 @@ function draw(canvas,p,offset=0){
  for(const {l,p:owner,dx} of scene(index)){
  composite(c,l,owner,dx)
  }
- c.globalCompositeOperation='difference';c.fillStyle='#ffffff90'
+ c.globalCompositeOperation='difference';c.fillStyle='#fff'
  for(let x=0;x<=1080;x+=40)for(let y=0;y<=1920;y+=40){
- c.fillRect(x-2,y,5,1);c.fillRect(x,y-2,1,5)
+ c.fillRect(x-2,y,5,1);c.fillRect(x,y-2,1,2);c.fillRect(x,y+1,1,2)
  }
  c.restore()
 }
@@ -239,13 +275,13 @@ function boxHeight(l,p){
 function minWidth(l,p){
  if(!l.font)return 40
  const measured=textBounds(l,p).minimum
- return Math.max(1,Math.ceil(measured))
+ return typeWidth({...l,highlightW:0},measured)
 }
-const boxWidth=(l,p)=>l.font?Math.max(l.highlightW||0,minWidth(l,p)):l.w
+const boxWidth=(l,p)=>l.font?typeWidth(l,textBounds(l,p).minimum):l.w
 function widthControl(parent,l){
  const label=node(parent,'label')
  const readout=node(label,'span'),input=node(label,'input')
- Object.assign(input,{type:'range',step:1,ariaLabel:'Ancho del highlight'})
+ Object.assign(input,{type:'range',step:40,ariaLabel:'Ancho del highlight'})
  let editing=false
  input.oninput=()=>{
  if(!editing)checkpoint()
@@ -254,7 +290,7 @@ function widthControl(parent,l){
  }
  input.onchange=()=>{editing=false}
  function updateWidth(){
- const min=minWidth(l,current()),width=Math.max(min,l.highlightW||0)
+ const min=minWidth(l,current()),width=typeWidth(l,min)
  input.min=min;input.max=Math.max(min,width,state.pages.length*1080)
  input.value=width
  readout.textContent='Ancho del highlight · '+width+' px'
@@ -351,11 +387,11 @@ function swatch(i){
 }
 function colors(parent,value,change){
  const row=node(parent,'div','','row')
- for(let i=0;i<6;i++){
+ for(const i of inks()){
  const b=action(row,i<0?'×':'',()=>{checkpoint();change(i);controls();redraw()})
  b.title=i<0?'Transparente':'Color '+(i+1)
  b.style.cssText='padding:0;height:26px;background:'+(parent===$('bg')?color(i):swatch(i))
- b.setAttribute('aria-pressed',i===value)
+ b.setAttribute('aria-pressed',i===slot(value))
  }
 }
 function trackingSlider(parent,l,font,key,title){
@@ -394,15 +430,17 @@ function toggle(parent,title,value,change){
  check.onchange=()=>{checkpoint();change(check.checked);refresh()};return check
 }
 function highlight(l){
- const choices=([1,5].includes(l.ink)?[2,3,4]:[0,1,5]).filter(i=>i!==l.ink&&i!==l.paper&&i!==l.last)
- l.paper=choices[Math.floor(Math.random()*choices.length)]??1;l.last=undefined
+ const options=inks().filter(i=>i!==slot(l.ink))
+ const choices=options.filter(i=>i!==slot(l.paper)&&i!==slot(l.last))
+ const pool=choices.length?choices:options
+ l.paper=pool[Math.floor(Math.random()*pool.length)];l.last=undefined
 }
 function blockActions(el,l){
  if(l.font)toggle(el,'Fijar en Shuffle',!!l.pinned,v=>l.pinned=v)
  const row=node(el,'div','','row')
  action(row,'Duplicar',()=>{
  const copy=structuredClone(l)
- if(copy.key==='date')copy.date=l.date||state.date
+ if(copy.key==='date'){copy.date=l.date||state.date;delete copy.pair}
  copy.joinPrevious=false;copy.pinned=false;copy.copy=true;copy.visible=true
  copy.x=clamp(l.x+40,0,1000)
  copy.y=clamp(l.y+40,crop(),1840-crop())
@@ -434,9 +472,36 @@ function ornamentControls(el,l){
  slider(el,l,'w','Ancho del recuadro',40,Math.max(1080*state.pages.length,l.w),40)
  slider(el,l,'h','Alto del recuadro',40,1920,40)
 }
-function controls(){
+function paletteTools(){
+ const panel=$('inkSetup')
+ panel.replaceChildren()
+ dropdown(panel,'Tintas',{3:'3 tintas',4:'4 tintas',5:'5 tintas',6:'6 tintas'},state.count||6,v=>{state.count=+v;controls()})
+ const row=node(panel,'div','','row')
+ for(const i of inks()){
+ const btn=action(row,'',()=>{editingInk=i;controls()})
+ btn.style.cssText='padding:0;height:28px;background:'+swatch(i)
+ btn.title='Editar tinta '+(i+1)
+ btn.setAttribute('aria-pressed',i===slot(editingInk))
+ }
+ const i=slot(editingInk)
+ const label=node(panel,'label','Tono de tinta '+(i+1))
+ const input=node(label,'input')
+ Object.assign(input,{type:'range',min:-180,max:180,step:5,value:state.tones?.[i]||0,ariaLabel:'Tono de tinta '+(i+1)})
+ input.oninput=()=>{
+ if(!input.changed){checkpoint();input.changed=true}
+ state.tones??=[]
+ state.tones[i]=+input.value
+ row.children[i].style.background=swatch(i)
+ controls(false);scheduleRender()
+ }
+ input.onchange=()=>input.changed=false
+ action(panel,'Restablecer tintas',()=>{checkpoint();state.tones=[];state.count=6;controls();redraw()})
+}
+let editingInk=0
+function controls(rebuild=true){
+ if(rebuild)paletteTools()
  $('palette').replaceChildren()
- palette(state.hue).forEach((v,i)=>node($('palette'),'i').style.background=swatch(i))
+ inks().forEach(i=>node($('palette'),'i').style.background=swatch(i))
  const bg=$('bg');bg.replaceChildren()
  colors(bg,state.bg,v=>state.bg=v)
  action(bg,'Subir fondo',()=>pick('bg'))
@@ -449,20 +514,59 @@ function controls(){
  el.syncWidth=null;el.replaceChildren();$('chosen').textContent=selected===-2?'Fondo común':l?.locked?'Marca fija · solo visibilidad':l?labels[l.key]:'Selecciona un bloque'
  $('empty').hidden=!!l
  if(!l||l.locked)return
- node(el,'small',l.key==='media'?'Tinta del punto':'Tinta');colors(el,l.ink,v=>{if(l.paper===v)l.paper=l.ink;l.ink=v})
+ node(el,'small',l.key==='media'?'Tinta del punto':l.gradient&&l.gradient!=='solid'?'Tinta inicial':'Tinta');colors(el,l.ink,v=>{if(slot(l.paper)===v)l.paper=l.ink;l.ink=v})
  if(l.key==='media'){
- node(el,'small','Tinta del fondo');colors(el,l.paper,v=>{if(l.ink===v)l.ink=l.paper;l.paper=v})
+ node(el,'small','Tinta del fondo');colors(el,alternate(l.paper,l.ink),v=>{if(slot(l.ink)===v)l.ink=l.paper;l.paper=v})
  action(el,'Intercambiar tintas',()=>{checkpoint();[l.ink,l.paper]=[l.paper,l.ink];controls();redraw()})
  }else if(l.key!=='rect'){
  toggle(el,'Highlight',l.paper>=0,on=>{if(on){highlight(l);if(l.font){l.highlightW=0;l.highlightH=0}}else{l.last=l.paper;l.paper=-1}})
  if(l.paper>=0){
- colors(el,l.paper,v=>l.paper=v)
+ colors(el,alternate(l.paper,l.ink),v=>{if(slot(l.ink)===v)l.ink=alternate(l.paper,l.ink);l.paper=v})
  action(el,'Otro color',()=>{checkpoint();highlight(l);controls();redraw()})
  }
  }
  if(l.font){
- dropdown(el,'Acabado',{solid:'Sólido',linear:'Lineal',mirror:'Reflejo',metal:'Metálico'},l.gradient||'solid',v=>{l.gradient=v;controls()})
- if(l.gradient&&l.gradient!=='solid')dropdown(el,'Dirección',{h:'Horizontal',v:'Vertical'},l.vertical?'v':'h',v=>l.vertical=v==='v')
+ node(el,'small','Acabado')
+ const effects=node(el,'div','','finishes')
+ for(const [id,label] of Object.entries({solid:'Sólido',linear:'Lineal',mirror:'Reflejo',metal:'Metálico'})){
+ const b=action(effects,label,()=>{checkpoint();l.gradient=id;controls();redraw()})
+ b.setAttribute('aria-pressed',(l.gradient||'solid')===id)
+ const sample=node(b,'i')
+ sample.style.background=id==='solid'?swatch(l.ink):'linear-gradient('+(l.vertical?'180':'90')+'deg,'+stops(l,id).map(([p,i])=>swatch(i)+' '+p*100+'%').join(',')+')'
+ }
+ if(l.gradient&&l.gradient!=='solid'){
+ node(el,'small',l.gradient==='mirror'?'Tinta central':l.gradient==='metal'?'Tinta de reflejo':'Tinta final')
+ colors(el,stops(l)[1][1],v=>{if(slot(l.ink)===v)l.ink=stops(l)[1][1];l.endInk=v})
+ dropdown(el,'Dirección',{h:'Horizontal',v:'Vertical'},l.vertical?'v':'h',v=>{l.vertical=v==='v';controls()})
+ }
+ }
+ if(l.key==='date'){
+ const mate=l.pair&&current().layers.find(a=>a!==l&&a.pair===l.pair)
+ if(mate){
+ action(el,'Reunir día y número',()=>{
+ checkpoint()
+ const day=l.part==='day'?l:mate
+ const num=day===l?mate:l
+ day.numberTracking=num.numberTracking
+ delete day.part;delete day.pair;day.visible=true
+ current().layers.splice(current().layers.indexOf(num),1)
+ selected=current().layers.indexOf(day);refresh()
+ })
+ }else{
+ dropdown(el,'Mostrar',{both:'Día y número',day:'Solo día',number:'Solo número'},l.part||'both',v=>{l.part=v;fields();controls()})
+ if(!l.part||l.part==='both')action(el,'Separar día y número',()=>{
+ checkpoint()
+ l.part='day';l.pair=crypto.randomUUID?.()??String(Date.now())
+ const num={...l,part:'number',ink:0,paper:2,gradient:'solid',highlightW:0,highlightH:0,pinned:false}
+ num.x=l.x+gridWidth(boxWidth(l,current()))
+ if(num.x+boxWidth(num,current())>1080){
+ num.x=Math.max(0,1080-gridWidth(boxWidth(num,current())))
+ num.y=l.y+gridWidth(boxHeight(l,current())+1)
+ if(num.y+boxHeight(num,current())>1920-crop())num.y=Math.max(crop(),l.y-gridWidth(boxHeight(num,current())+1))
+ }
+ current().layers.splice(selected+1,0,num);selected++;refresh()
+ })
+ }
  }
  if(selected>=0)blockActions(el,l)
  if(l.key==='media'){
@@ -485,8 +589,8 @@ function controls(){
  if(l.key==='dj')options.Skrappa='WT Skrappa'
  dropdown(el,'Tipografía',options,l.font,v=>{l.font=v;l.tracking=null;controls()})
  }
- el.updateLevel=l.font&&l.key!=='mark'?trackingSlider(el,l,l.font,'tracking','Tracking'):null
- if(l.key==='date')trackingSlider(el,l,'Extra','numberTracking','Tracking del número')
+ el.updateLevel=l.font&&l.key!=='mark'&&l.part!=='number'?trackingSlider(el,l,l.font,'tracking','Tracking'):null
+ if(l.key==='date'&&l.part!=='day')trackingSlider(el,l,'Extra','numberTracking','Tracking del número')
  if(selected===-2)return
  if(l.key==='media'){
  slider(el,l,'w','Ancho',40,1080*state.pages.length,40)
@@ -517,7 +621,7 @@ function fields(){
  node(row,'span',title+(l.copy?' · copia':'')).onclick=choose
  if(l.locked||l.key==='mark'||l.key==='brand'||!l.font||['echo','caption','place'].includes(l.key))return
  const input=node(row,l.key==='date'?'input':'textarea')
- if(l.key==='date'){input.type='date';input.onblur=()=>input.value=l.date||state.date}
+ if(l.key==='date'){input.type='date';input.readDate=()=>l.date||state.date;input.onblur=()=>input.value=input.readDate()}
  input.value=l.key==='date'?(l.date||state.date):l.text
  input.rows=input.value.includes('\n')?2:1;input.ariaLabel=groups[l.key]?labels[l.key]+' '+title:title+(l.copy?' · copia':'');input.placeholder=l.key==='note'?'Escribir tag':'Escribir nombre'
  let started=false;input.onfocus=()=>{choose();started=false}
@@ -525,8 +629,12 @@ function fields(){
  if(l.key==='date'&&!input.value)return
  if(!started){checkpoint();started=true}
  if(l.key==='date'){
- if(l.copy)l.date=input.value
+ if(l.copy){
+ l.date=input.value
+ if(l.pair)for(const a of layers)if(a.pair===l.pair)a.date=input.value
+ }
  else state.date=input.value
+ for(const other of info.querySelectorAll("input[type=date]"))other.value=other.readDate()
  updateOutput()
  }
  else{
@@ -541,7 +649,7 @@ function fields(){
  if(item()!==lastSelected&&['title','date','hours','place'].includes(item()?.key))$('basic').open=true
  for(const key of ['title','date','hours','place']){
  const matches=layers.filter(l=>l.key===key)
- matches.forEach(l=>field(l,labels[key],info))
+ matches.forEach(l=>field(l,l.part==='number'?'Número':l.part==='day'?'Día':labels[key],info))
  if(!matches.length)action(info,'+ '+labels[key],()=>{
  const fresh=blank().layers.find(l=>l.key===key)
  if(key==='title')fresh.text='Título'
@@ -582,7 +690,7 @@ function fields(){
  if(!caps.length)action(body,'+ Título',()=>insert({...cap,visible:true}))
  people.forEach((l,i)=>{
  field(l,'Nombre '+(i+1),body)
- if(i)toggle(body,'Unir al anterior en tags',!!l.joinPrevious,v=>l.joinPrevious=v).parentElement.className='joinName'
+ if(i)toggle(body,'Misma persona que Nombre '+i+' · unir en el tag',!!l.joinPrevious,v=>l.joinPrevious=v).parentElement.className='joinName'
  })
  action(body,'+ Persona',()=>{
  const y=people.length?(people.at(-1).y+boxHeight(people.at(-1),current()))%1600:cap.y+Math.ceil(capHeight(cap)/40)*40
@@ -835,7 +943,7 @@ $('save').onclick=async()=>{
  }
  const copy=document.documentElement.cloneNode(true)
  copy.querySelectorAll('#fontPanel label,#fontPanel button').forEach(n=>n.remove())
- for(const id of ['basicFields','choices','mobileOutput','strip','pages','options','fields','palette','bg','status'])copy.querySelector('#'+id).replaceChildren()
+ for(const id of ['basicFields','choices','mobileOutput','strip','pages','options','fields','palette','inkSetup','bg','status'])copy.querySelector('#'+id).replaceChildren()
  copy.querySelector('#save').disabled=false
  copy.querySelector('#draft').textContent=JSON.stringify(snapshot).replaceAll('<','\\u003c')
  const a=document.createElement('a')
@@ -1050,7 +1158,7 @@ $('setup').onsubmit=e=>{
  while(capHeight(l)>20&&minWidth(l,p)>l.w)l.cap=capHeight(l)-20
  }
  checkpoint()
- state={linked:true,date,pages,hue:state.hue,bg:state.bg}
+ state={linked:true,date,pages,hue:state.hue,bg:state.bg,count:state.count,tones:state.tones}
  const seed=1+Array.from(date+title).reduce((n,ch)=>(n*31+ch.codePointAt(0))%999999,0)
  const pending=[]
  for(const [i,p] of pages.entries()){

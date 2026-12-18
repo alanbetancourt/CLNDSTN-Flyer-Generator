@@ -13,6 +13,16 @@ const trackingSteps={
  Skrappa:[-10,-5,0,5,10],
  Extra:[-10,-5,0,5,10]
 }
+// Highlight widths always cover whole columns, even for old editable files.
+const gridWidth=n=>Math.ceil(Math.max(1,n-1e-7)/40)*40
+function typeWidth(l,minimum){
+ return l.paper>=0?gridWidth(Math.max(minimum,l.highlightW||0)):Math.max(1,Math.ceil(minimum))
+}
+// Keep the original slot indices so expanding the palette restores each assignment.
+function paletteSlot(i,n){
+ if(i==null||i<0||i<n)return i
+ return [0,1,2,1,2,0][i]
+}
 function defaultLevel(font,height){
  if(font==='Suisse')return 1
  if(font==='Sofa')return height<=40?4:height<=80?3:2

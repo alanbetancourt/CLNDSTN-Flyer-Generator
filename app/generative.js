@@ -60,7 +60,7 @@ function compose(original,seed,mode,index=state.pages.indexOf(original)){
   if(!sizes.has(cap)){
    const test={...l,alignY:0,cap,leading:Math.ceil(.4*cap/20)*20,highlightH:0,highlightW:0}
    const b=textBounds(test,p)
-   sizes.set(cap,{cap,leading:test.leading,w:Math.ceil(b.minimum),top:Math.floor(b.top),bottom:Math.ceil(b.bottom),grid:boxHeight(test,p)===20?20:40})
+   sizes.set(cap,{cap,leading:test.leading,w:typeWidth(test,b.minimum),top:Math.floor(b.top),bottom:Math.ceil(b.bottom),grid:boxHeight(test,p)===20?20:40})
   }
   return sizes.get(cap)
  }

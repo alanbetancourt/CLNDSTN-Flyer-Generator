@@ -1,4 +1,4 @@
-# Flyer Studio 2026 · Especificación de la versión 7.2
+# Flyer Studio 2026 · Especificación de la versión 0.8.0
 
 ## Alcance
 
@@ -32,7 +32,13 @@ Las medidas se toman desde la línea base hasta la parte superior de la H. Se pe
 | Sofachrome Light | 80 | 100 | 120 | 140 | 142 | 4 hasta 40 px, 3 hasta 80 px, 2 en adelante |
 | Skrappa Tight y Sofachrome ExtraLight Italic | −10 | −5 | 0 | 5 | 10 | 2 |
 
-El highlight se ajusta a la medida del texto al activarlo. Se puede ampliar, alinear y restablecer. El ancho y alto del recorte del radial son independientes del tamaño del dibujo de 48 rayos. Un rectángulo sólido usa una sola tinta.
+El highlight se redondea hacia arriba a columnas de 40 px. Por ejemplo, 106 px requiere 120 px y 122 px requiere 160 px. Se puede ampliar, alinear y restablecer. El ancho y alto del recorte del radial son independientes del tamaño del dibujo de 48 rayos. Un rectángulo sólido usa una sola tinta.
+
+## Fecha y tintas
+
+Fecha permite mostrar el día, el número o los dos. Separar crea dos bloques con la misma fecha, y Reunir conserva el estilo del día y el tracking del número. Duplicar permite una fecha independiente.
+
+Paleta y fondo admite entre tres y seis tintas. El tono general rota todas y el tono individual modifica la tinta seleccionada. Las paletas compactas sustituyen el casi negro para conservar contraste en Diferencia. Los degradados lineal y reflejado usan dos tintas. El metálico añade una tercera automáticamente. Los bloques llevan un halo de 5 px al 24 %. Las cruces se dibujan al final en blanco opaco con Diferencia.
 
 ## Salida y persistencia
 
