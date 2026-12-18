@@ -1,6 +1,6 @@
 const fonts=['Skrappa','Cardinal','Sofa','Suisse']
 const groups={dolls:'TheDolls',dj:'OnDecks',gogxs:'OnTheDanceFloor',host:'HostedBy'}
-const labels={title:'Título',date:'Fecha',hours:'Horario',dj:'OnDecks',host:'HostedBy',dolls:'TheDolls',gogxs:'Gogos',place:'Dirección',brand:'Logo',star:'Radial',rect:'Rectángulo',note:'Tag',mark:'CLNDSTN®',media:'Imagen / video',caption:'Categoría',echo:'Tag vinculado'}
+const labels={title:'Título',date:'Fecha',hours:'Horario',dj:'OnDecks',host:'HostedBy',dolls:'TheDolls',gogxs:'Gogos',place:'Dirección',brand:'Logo',star:'Radial',rect:'Rectángulo',note:'Texto',external:'Logo externo',mark:'CLNDSTN®',media:'Imagen / video',caption:'Categoría',echo:'Tag vinculado'}
 const addresses=[
  'Av. Lerdo 210   Centro\nClub Olímpico 2º Piso',
  'Club Olímpico 2º Piso\nAv. Lerdo 210   Centro',
@@ -41,7 +41,7 @@ function shared(second=false){
  return [
  layer('brand','CLNDSTN',560,280,480,40,'Sofa',3),
  layer('date','',560,360,480,80,'Cardinal',4,-1,{visible:true}),
- layer('hours','9PM - Cierre',second?680:360,440,320,40,'Suisse',2,0),
+ layer('hours','9PM - Cierre',second?680:360,440,320,20,'Suisse',2,0),
  layer('place',addresses[0],40,1640,480,40,'Suisse',2,0,{format:0,visible:false}),
  ...notes,...categories(),layer('mark','CLNDSTN®',0,440,160,20,'Mark',0,2,{z:1000000})]
 }

@@ -6,7 +6,7 @@ const online=process.argv.includes('--web')||process.env.VERCEL==='1'
 const embed=p=>'data:'+(p.endsWith('.jpg')?'image/jpeg':'font/'+p.split('.').pop())+';base64,'+readFileSync('app/'+p).toString('base64')
 const styles=read('style.css')
 const css=online?styles.replace(/^@font-face.*$/gm,''):styles.replace(/url\('([^']+)'\)/g,(_,path)=>"url('"+embed(path)+"')")
-const js=['model.js','generative.js','editor.js'].map(read).join('\n')
+const js=['model.js','editor.js'].map(read).join('\n')
 let html=read('editor.html').replace(/<link rel="stylesheet".*?>/,()=>'<style>'+css+'</style>').replace(/<script src=.*<\/script>/,()=>'<script>'+js+'</script>')
 if(online){
  html=html.replace('<!-- fonts -->','<details id="fontPanel" class="talent setup"><summary>Fuentes locales</summary><p>Se usan fuentes de sistema hasta que cargues las tuyas. Se guardan en este navegador y dispositivo. Puedes eliminarlas aquí.</p></details>')
