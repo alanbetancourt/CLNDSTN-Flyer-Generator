@@ -1,12 +1,18 @@
 # Clandestina Flyer Generator · 2026
 
-Versión 0.8.0 · Editor 2026. Editor interno en HTML, JavaScript y Canvas.
+Versión 0.9.0 · Editor 2026. Editor interno en HTML, JavaScript y Canvas.
 
 [Especificación vigente](docs/PRODUCT_SPEC.md) · [Decisiones](docs/DECISIONS.md) · [Cambios y pruebas](docs/RELEASE_6_1.md) · [Recursos](docs/ASSET_INTAKE.md)
 
 ## Versiones
 
 La numeración 0.x.y empieza en 0.8.0. Una función nueva incrementa x y una corrección incrementa y. Conservamos las referencias históricas a 7.2 y anteriores. Proponemos 1.0 para el flujo completo validado en móvil, desde crear hasta guardar, reabrir y exportar.
+
+## Consola FS–26
+
+Elige un módulo para editar su contenido. Selecciona una capa en el monitor o en Capas. Forma reúne tamaño y composición, Tinta reúne highlight y acabados, y Acciones permite duplicar, eliminar y ordenar. En móvil desliza la fila de módulos y usa Salida para guardar o exportar. Fuentes está disponible en la versión web.
+
+Iconos de [Lucide](docs/LUCIDE-LICENSE.txt).
 
 ## Shuffle layout
 

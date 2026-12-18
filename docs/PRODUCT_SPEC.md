@@ -1,4 +1,4 @@
-# Flyer Studio 2026 · Especificación de la versión 0.8.0
+# Flyer Studio 2026 · Especificación de la versión 0.9.0
 
 ## Alcance
 
@@ -14,7 +14,7 @@ Las referencias y fuentes quedan fuera del sitio público. Las seis WOFF2 de la 
 
 ## Editor
 
-- Escritorio presenta Contenido y el inspector junto al lienzo. Hasta 880 px de ancho se usan las pestañas Contenido, Bloque y Salida.
+- En escritorio, los módulos y las capas flanquean el monitor. Seleccionar un elemento abre sus ajustes de Forma, Tinta y Acciones. Hasta 880 px de ancho se usan las pestañas Módulos, Capas y Salida.
 - Datos básicos incluyen título, fecha, horario y dirección en tres formatos. Solo el título principal y el horario principal se vinculan opcionalmente entre slides.
 - Talento organiza HostedBy, OnDecks, TheDolls y Gogos. Cada persona tiene su propio bloque. Los nombres admiten dos líneas y la unión de dos bloques consecutivos en tags.
 - Logos permite varias instancias de Sofachrome. Los tags pueden repetir datos del evento o contener texto libre. CLNDSTN® usa Suisse Regular y es móvil con tracking +50.
