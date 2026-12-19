@@ -92,7 +92,7 @@ function drawText(c,text,font,x,y,w,h,ink,paper=-1,level=null,style=null){
  const last=b.actualBoundingBoxLeft+b.actualBoundingBoxRight
  const natural=m.actualBoundingBoxLeft+m.actualBoundingBoxRight+amount
  const min=Math.min(natural,Math.max(first+last-.18*cap,natural-.065*cap))
- const width=clamp(w/k,min,Math.max(min,natural+.16*cap))
+ const width=clamp(w/k,min,natural+Math.min(.48*cap,Math.max(.22*cap,40/k)))
  right=x+k*(bounds?min:width)
  pair=[a.actualBoundingBoxLeft,width-last+b.actualBoundingBoxLeft]
  }
@@ -167,12 +167,16 @@ function renderType(c,l,p){
  c.restore();alignment=0
 }
 function annotation(l,p){
+ if(l.override!=null)return l.override
  const key=l.source
- if(key==='date'){
+ if(key==='motto')return l.lines===2?'A Dancing\nEstablishment':'A Dancing Establishment'
+ if(key==='date'||key==='numeric'){
  const [day,,label]=dateParts(p.layers.find(a=>a.key==='date'&&a.visible)?.date||state.date)
+ if(key==='numeric')return label.slice(day.length+1)
  return l.lines===2?label.replace(day+' ',day+'\n'):label
  }
- let values=p.layers.filter(a=>a.key===key&&a.text.trim())
+ let values=p.layers.filter(a=>a.key===key&&a.text.trim()&&(!a.copy||groups[key]))
+ if(!values.length)values=p.layers.filter(a=>a.key===key&&a.text.trim())
  if(!values.length)values=state.pages.flatMap(s=>s.layers.filter(a=>a.key===key&&a.text.trim()))
  const parts=[]
  for(const a of values){
@@ -285,10 +289,11 @@ function composite(c,l,p,dx){
  if(width!==l.w){l={...l,w:width};box.right=width}
  }
  const x=l.x+dx
- const left=Math.max(-bleed,-x-bleed)
- const top=Math.max(Math.floor(box.top)-bleed,-l.y-bleed)
- const w=Math.ceil(Math.min(1080-x,Math.ceil(box.right))+bleed-left)
- const h=Math.ceil(Math.min(1920-l.y,Math.ceil(box.bottom))+bleed-top)
+ const margin=l.font?Math.ceil(capHeight(l)*.12)+bleed:bleed
+ const left=Math.max(-margin,-x-bleed)
+ const top=Math.max(Math.floor(box.top)-margin,-l.y-bleed)
+ const w=Math.ceil(Math.min(1080-x+bleed,Math.ceil(box.right)+margin)-left)
+ const h=Math.ceil(Math.min(1920-l.y+bleed,Math.ceil(box.bottom)+margin)-top)
  if(w<=0||h<=0)return
  const density=Math.max(1,c.getTransform().a)
  const W=w*density,H=h*density
@@ -344,8 +349,9 @@ function paint(c,l,p){
  c.strokeStyle=color(ink);c.lineWidth=1 // One design pixel at every diameter and crop.
  c.beginPath()
  for(let i=0;i<48;i++){
- const a=i*Math.PI/24
- c.moveTo(0,0);c.lineTo(rx*Math.cos(a),ry*Math.sin(a))
+ const a=i*Math.PI/24,ux=Math.cos(a),uy=Math.sin(a)
+ const radius=1/Math.hypot(ux/rx,uy/ry)
+ c.moveTo(0,0);c.lineTo(radius*ux,radius*uy)
  }
  c.stroke()
  }
@@ -748,7 +754,28 @@ function controls(rebuild=true){
  if(l.font)typeControls(el,l)
  if(l.key==='caption')toggle(el,'Mover con el grupo',!!l.moveGroup,v=>l.moveGroup=v)
  if(l.key==='place')dropdown(el,'Dirección',{0:'1 · Calle primero',1:'2 · Club primero',2:'3 · Dos columnas'},l.format,v=>{l.format=+v;l.text=addresses[v]})
- if(l.key==='echo')dropdown(el,'Renglones',{1:'Uno',2:'Dos'},l.lines,v=>l.lines=+v)
+ if(l.key==='echo'){
+ const label=node(el,'label',l.override==null?'Texto vinculado · '+labels[l.source]:'Texto personalizado')
+ const input=node(label,'textarea')
+ input.readOnly=l.override==null
+ input.value=annotation(l,current())
+ if(input.readOnly)action(el,'Personalizar texto y desvincular',()=>{
+ checkpoint();l.override=annotation(l,current());controls();el.querySelector('textarea')?.focus()
+ })
+ input.rows=2
+ let started=false
+ const restore=action(el,'Volver a vincular',()=>{checkpoint();delete l.override;controls();redraw()})
+ restore.hidden=l.override==null
+ input.oninput=()=>{
+ if(input.readOnly)return
+ if(!started){checkpoint();started=true}
+ l.override=input.value;restore.hidden=false
+ label.firstChild.nodeValue='Texto personalizado'
+ rebuildRack();scheduleRender()
+ }
+ input.onblur=()=>started=false
+ }
+ if(l.key==='echo'&&l.override==null&&l.source!=='numeric')dropdown(el,'Renglones',{1:'Uno',2:'Dos'},l.lines,v=>{l.lines=+v;controls()})
  if(groups[l.key]||['title','note'].includes(l.key)){
  const options={Skrappa:'WT Skrappa',Cardinal:'Cardinal Photo',Suisse:'Suisse Bold'}
  dropdown(el,'Tipografía',options,l.font,v=>{l.font=v;l.tracking=null;controls()})
@@ -761,7 +788,7 @@ function controls(rebuild=true){
  slider(el,l,'h','Alto',40,1920,40)
  }
 }
-let openTalent=null,lastSelected=null,logosOpen=false
+let tagsExpanded=false,openTalent=null,lastSelected=null,logosOpen=false
 function revealArt(){
  if(!current().textOnly)return
  checkpoint();delete current().textOnly
@@ -790,7 +817,7 @@ if($('fontPanel'))$('fontPanel').dataset.bank='font'
 else modules.at(-1).hidden=true
 function unitFor(l){
  if(l.group||groups[l.key])return 'talent'
- return ({brand:'logo',external:'logo',note:'tag',mark:'tag',echo:'tag',rect:'art',star:'art',media:'media'})[l.key]||'event'
+ return ({brand:'logo',external:'logo',note:'tag',place:'tag',mark:'tag',echo:'tag',rect:'art',star:'art',media:'media'})[l.key]||'event'
 }
 function rackView(mode){
  const layers=mode==='layers'
@@ -863,8 +890,8 @@ function fields(){
  l.visible=check.checked=!!input.value.trim();rebuildRack();redraw()
  }
  }
- if(item()!==lastSelected&&['title','date','hours','place'].includes(item()?.key))$('basic').open=true
- for(const key of ['title','date','hours','place']){
+ if(item()!==lastSelected&&['title','date','hours'].includes(item()?.key))$('basic').open=true
+ for(const key of ['title','date','hours']){
  const matches=layers.filter(l=>l.key===key)
  matches.forEach(l=>field(l,l.part==='number'?'Número':l.part==='day'?'Día':labels[key],info))
  if(!matches.length)action(info,'+ '+labels[key],()=>{
@@ -937,9 +964,15 @@ function fields(){
  const extras=parent
  const linked=node(parent,'details','','linkedTags')
  node(linked,'summary','Tags vinculados')
- linked.open=['mark','echo'].includes(item()?.key)
+ linked.open=tagsExpanded||['mark','echo','place'].includes(item()?.key)
+ linked.ontoggle=()=>{if(linked.isConnected)tagsExpanded=linked.open}
  parent=linked
- layers.filter(l=>l.key==='mark').forEach(l=>field(l))
+ for(const key of ['place','mark']){
+ const matches=layers.filter(l=>l.key===key)
+ matches.forEach(l=>field(l))
+ if(!matches.length)action(linked,'+ '+labels[key],()=>insert({...shared().find(l=>l.key===key),visible:true}))
+ }
+ for(const tag of annotations())if(!layers.some(l=>l.key==='echo'&&l.source===tag.source))action(linked,'+ '+labels[tag.source],()=>insert({...tag,visible:true}))
  layers.filter(l=>l.key==='echo').forEach(l=>field(l,labels[l.source]))
  parent=extras
  layers.filter(l=>l.key==='note').forEach(l=>field(l))
@@ -1248,12 +1281,162 @@ async function archive(entries){
  end.setUint32(12,bytes,true);end.setUint32(16,offset,true)
  return new Blob([...chunks,...directory,end],{type:'application/zip'})
 }
+// Public browser configuration is injected only into the production web build.
+const driveConfig=null
+const remoteEnabled=driveConfig&&location.origin==='https://clndstn-flyer-generator.vercel.app'
+let remoteAuth,remoteUntil=0,remoteFolder=null,googleReady=null
+function ensureGoogle(){
+ if(!googleReady){
+ const script=src=>new Promise((resolve,reject)=>{
+ const tag=document.createElement('script')
+ tag.src=src;tag.onload=resolve;tag.onerror=reject;document.head.append(tag)
+ })
+ googleReady=Promise.all([script('https://accounts.google.com/gsi/client'),script('https://apis.google.com/js/api.js')])
+ .then(()=>new Promise((resolve,reject)=>gapi.load('picker',{callback:resolve,onerror:reject,timeout:15000,ontimeout:reject})))
+ .catch(()=>{googleReady=null;throw Error('No se pudo cargar Google Drive.')})
+ }
+ return googleReady
+}
+function authorize(){
+ if(remoteAuth&&remoteUntil>Date.now())return Promise.resolve()
+ return new Promise((resolve,reject)=>{
+ const fail=()=>reject(Error('Drive no se conectó. Puedes descargar el archivo.'))
+ google.accounts.oauth2.initTokenClient({
+ client_id:driveConfig.client,scope:'https://www.googleapis.com/auth/drive.file',
+ include_granted_scopes:false,error_callback:fail,
+ callback:r=>{
+ if(!r.access_token||r.error)return fail()
+ remoteAuth=r.access_token;remoteUntil=Date.now()+(Number(r.expires_in)-60)*1000;resolve()
+ }
+ }).requestAccessToken({prompt:''})
+ })
+}
+async function driveRequest(path,options={}){
+ const r=await fetch('https://www.googleapis.com/'+path,{...options,headers:{...options.headers,Authorization:'Bearer '+remoteAuth}})
+ if(r.status===401){remoteAuth=null;remoteUntil=0}
+ if(!r.ok)throw Error('No se pudo completar la operación en Drive ('+r.status+').')
+ return r.json()
+}
+async function selectRemoteFolder(){
+ await authorize()
+ const picker=google.picker
+ const view=new picker.DocsView(picker.ViewId.FOLDERS).setIncludeFolders(true).setSelectFolderEnabled(true).setMimeTypes('application/vnd.google-apps.folder')
+ const folder=await new Promise((resolve,reject)=>{
+ const ui=new picker.PickerBuilder().setAppId(driveConfig.client.split('-')[0])
+ .setDeveloperKey(driveConfig.key).setOAuthToken(remoteAuth).setOrigin(location.origin)
+ .addView(view).setTitle('Selecciona Flyers o una carpeta de destino')
+ .setCallback(r=>{
+ if(r.action==='picked'){ui.dispose();resolve(r.docs[0])}
+ if(r.action==='cancel'||r.action==='error'){ui.dispose();reject(Error('No se seleccionó una carpeta.'))}
+ }).build()
+ ui.setVisible(true)
+ })
+ if(!/^[\w-]+$/.test(folder.id))throw Error('Carpeta no válida.')
+ const info=await driveRequest('drive/v3/files/'+folder.id+'?fields=id,name,capabilities(canAddChildren)&supportsAllDrives=true')
+ if(!info.capabilities?.canAddChildren)throw Error('Elige una carpeta con permiso de escritura.')
+ remoteFolder={id:info.id,name:info.name}
+ await rememberFolder(null)
+ await storeRemote()
+}
+async function storeRemote(){
+ showDestination();deliveryCount()
+ try{await templateDB(['projects'],'readwrite',tx=>{
+ const db=tx.objectStore('projects')
+ return remoteFolder?db.put(remoteFolder,'drive-folder'):db.delete('drive-folder')
+ })}catch{$('folderName').textContent='Preferencia guardada solo durante esta sesión.'}
+}
+async function driveFiles(parent,folderName){
+ if(!/^[\w-]+$/.test(parent))throw Error('Destino no válido.')
+ let q="'"+parent+"' in parents and trashed=false"
+ if(folderName)q+=" and mimeType='application/vnd.google-apps.folder' and name='"+folderName+"'"
+ const list=[]
+ let pageToken=''
+ do{
+ const params=new URLSearchParams({q,fields:'nextPageToken,files(id,name)',supportsAllDrives:'true',includeItemsFromAllDrives:'true',pageSize:'1000'})
+ if(pageToken)params.set('pageToken',pageToken)
+ const r=await driveRequest('drive/v3/files?'+params)
+ list.push(...r.files);pageToken=r.nextPageToken
+ }while(pageToken)
+ return list
+}
+async function uploadBatch(root,entries){
+ const name=folderFor(state)
+ const [existing]=await driveFiles(root.id,name)
+ const dir=existing||await driveRequest('drive/v3/files?supportsAllDrives=true',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,parents:[root.id],mimeType:'application/vnd.google-apps.folder'})})
+ const used=new Set((await driveFiles(dir.id)).map(a=>a.name))
+ for(const entry of entries){
+ let filename=entry.name
+ for(let i=2;used.has(filename);i++)filename=entry.name.replace(/(\.[^.]+)$/,'_v'+i+'$1')
+ const boundary='clndstn_'+crypto.randomUUID()
+ const mime=entry.blob.type||'application/octet-stream'
+ const body=new Blob(['--'+boundary+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n',JSON.stringify({name:filename,parents:[dir.id]}),'\r\n--'+boundary+'\r\nContent-Type: '+mime+'\r\n\r\n',entry.blob,'\r\n--'+boundary+'--\r\n'])
+ await driveRequest('upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true',{method:'POST',headers:{'Content-Type':'multipart/related; boundary='+boundary},body})
+ used.add(filename)
+ }
+}
+$('cloud').onclick=async()=>{
+ if(busy)return
+ const selectedSlides=Array.from(thumbs.children,b=>b.getAttribute('aria-pressed'))
+ delivery.close()
+ let error
+ try{await selectRemoteFolder()}catch(e){error=e.message||'Error al conectar Drive.'}
+ delivery.showModal();chooseFormat(videoMode)
+ Array.from(thumbs.children).forEach((b,i)=>b.setAttribute('aria-pressed',selectedSlides[i]))
+ showDestination();deliveryCount()
+ if(error)$('folderName').textContent=error
+}
+
+let destination=null
+function folderFor(data){
+ const dates=data.pages.flatMap(p=>p.layers.filter(l=>l.key==='date'&&l.visible).map(l=>l.date||data.date)).sort()
+ return [...new Set((dates.length?dates:[data.date]).map(d=>dayNames[weekInfo(d).day]))].join('-')
+}
+function showDestination(){
+ $('driveTools').hidden=!remoteEnabled&&!window.showDirectoryPicker
+ $('cloud').hidden=!remoteEnabled
+ $('cloud').textContent=remoteFolder?'Cambiar en Drive':'Conectar Google Drive'
+ $('chooseFolder').hidden=!window.showDirectoryPicker||!!remoteFolder
+ $('chooseFolder').textContent=destination?'Cambiar carpeta local':'Carpeta local'
+ $('disconnect').hidden=!destination&&!remoteFolder
+ const folder=remoteFolder||destination
+ $('folderName').textContent=folder?(remoteFolder?'Drive / ':'')+folder.name+' / '+folderFor(state):'Sin carpeta · Descargar al dispositivo'
+}
+async function rememberFolder(handle){
+ destination=handle;showDestination()
+ try{await templateDB(['projects'],'readwrite',tx=>{
+ const s=tx.objectStore('projects')
+ return handle?s.put(handle,'export-folder'):s.delete('export-folder')
+ })}catch{$('folderName').textContent='No se pudo guardar esta preferencia para la próxima sesión.'}
+}
+$('chooseFolder').onclick=async()=>{
+ try{await rememberFolder(await window.showDirectoryPicker({id:'flyers',mode:'readwrite'}))}
+ catch(e){if(e.name!=='AbortError')$('folderName').textContent='No se pudo abrir la carpeta. Prueba con Chrome en tu Mac.'}
+}
+$('disconnect').onclick=async()=>{
+ remoteFolder=null;remoteAuth=null;remoteUntil=0
+ await rememberFolder(null);await storeRemote()
+}
+async function writeBatch(root,entries){
+ const folder=await root.getDirectoryHandle(folderFor(state),{create:true})
+ for(const {name,blob} of entries){
+ let candidate=name
+ for(let n=2;;n++){
+ try{await folder.getFileHandle(candidate)}
+ catch(e){if(e.name==='NotFoundError')break;throw e}
+ candidate=name.replace(/(\.[^.]+)$/,'_v'+n+'$1')
+ }
+ const file=await folder.getFileHandle(candidate,{create:true})
+ const writer=await file.createWritable()
+ try{await writer.write(blob);await writer.close()}
+ catch(e){await writer.abort().catch(()=>{});throw e}
+ }
+}
 const delivery=$('delivery'),thumbs=$('thumbs')
 let videoMode=false,busy=false
 function deliveryCount(){
  const chosen=thumbs.querySelectorAll('[aria-pressed=true]').length
  $('deliver').disabled=!chosen
- $('deliver').textContent='Exportar '+chosen+(chosen>1?' · ZIP':'')
+ $('deliver').textContent='Exportar '+chosen+(remoteFolder?' · Drive':chosen>1&&!destination?' · ZIP':'')
 }
 function chooseFormat(video){
  videoMode=video
@@ -1282,6 +1465,11 @@ $('export').onclick=async()=>{
  $('pickSlides').hidden=true
  thumbs.replaceChildren()
  for(const id of ['imageMode','videoMode'])$(id).removeAttribute('aria-pressed')
+ showDestination()
+ if(remoteEnabled){
+ $('cloud').disabled=true
+ ensureGoogle().then(()=>$('cloud').disabled=false).catch(e=>$('folderName').textContent=e.message)
+ }
  delivery.showModal()
 }
 $('dismiss').onclick=()=>delivery.close()
@@ -1303,7 +1491,12 @@ $('deliver').onclick=async()=>{
  const buttons=Array.from(delivery.querySelectorAll('button:enabled'))
  buttons.forEach(b=>b.disabled=true)
  const entries=[]
+ let target=remoteFolder||destination,folderFailed=false
  try{
+ if(target)try{
+ if(remoteFolder){if(!googleReady||$('cloud').disabled&&!buttons.includes($('cloud')))throw Error();await authorize()}
+ else if(await target.requestPermission({mode:'readwrite'})!=='granted')throw Error()
+ }catch{target=null;folderFailed=true}
  for(const index of indices){
  $('deliveryInfo').textContent='Procesando slide '+(index+1)+'…'
  const entry=await (videoMode?renderMovie(index):renderPNG(index))
@@ -1311,9 +1504,19 @@ $('deliver').onclick=async()=>{
  entries.push(entry)
  }
  const first=entries[0]
+ if(target)try{
+ if(remoteFolder){$('deliveryInfo').textContent='Guardando en Google Drive…';await uploadBatch(target,entries)}
+ else await writeBatch(target,entries)
+ }catch{folderFailed=true;target=null}
+ if(!target){
  if(entries.length===1)downloadBlob(first.blob,first.name)
  else downloadBlob(await archive(entries),first.name.replace(/_\d+\.\w+$/,'')+'.zip')
- message(entries.length+' archivo(s) · '+[...new Set(entries.map(e=>e.size))].join(' / ')+' px'+(entries.some(e=>e.fallback)?' · 2× por memoria disponible':''))
+ }
+ message((target?'Guardado en '+target.name+'/'+folderFor(state)+' · ':folderFailed?'Falló la carpeta. Descarga de respaldo · ':'')+entries.length+' archivo(s) · '+[...new Set(entries.map(e=>e.size))].join(' / ')+' px'+(entries.some(e=>e.fallback)?' · 2× por memoria disponible':''))
+ try{
+ const snapshot=projectSnapshot()
+ await templateDB(['projects'],'readwrite',tx=>tx.objectStore('projects').put(snapshot,'last-export'))
+ }catch{message($('status').textContent+' · No se pudo recordar el flyer. Guarda el HTML.')}
  delivery.close()
  }catch(error){message(error.message||'Error de exportación')}
  finally{
@@ -1364,9 +1567,11 @@ $('save').onclick=async()=>{
  snapshot.media[id]=typeof f==='string'?f:await dataURL(f)
  }
  const copy=document.documentElement.cloneNode(true)
- copy.querySelectorAll('#fontPanel label,#fontPanel button').forEach(n=>n.remove())
+ copy.querySelectorAll('#fontPanel label,#fontPanel button,#fontPanel output,#fontPanel input').forEach(n=>n.remove())
  for(const id of ['catalog','basicFields','thumbs','mobileOutput','strip','pages','options','fields','rack','palette','inkSetup','bg','status'])copy.querySelector('#'+id).replaceChildren()
  copy.querySelector('#save').disabled=false
+ copy.querySelector('#folderName').textContent=''
+ copy.querySelectorAll('script[src*="google"],iframe[src*="google"]').forEach(n=>n.remove())
  copy.querySelector('#draft').textContent=JSON.stringify(snapshot).replaceAll('<','\\u003c')
  const a=document.createElement('a')
  a.href=URL.createObjectURL(new Blob(['<!doctype html>',copy.outerHTML],{type:'text/html;charset=utf-8'}))
@@ -1536,11 +1741,75 @@ function fontOp(db,mode,fn){
  tx.onabort=()=>reject(tx.error)
  })
 }
+const fontFiles={Extra:'Sofachrome_Italic',Mark:'Suisse_Regular',Suisse:'Suisse_Bold',Cardinal:'Cardinal_Light',Skrappa:'Skrappa_Narrow',Sofa:'Sofachrome_Light'}
+async function unpackFonts(file){
+ if(file.size>8*1024*1024)throw Error('ZIP demasiado grande.')
+ const bytes=new Uint8Array(await file.arrayBuffer()),v=new DataView(bytes.buffer)
+ const u16=i=>v.getUint16(i,true),u32=i=>v.getUint32(i,true)
+ let end=bytes.length-22
+ while(end>=0&&u32(end)!==0x06054b50)end--
+ if(end<0||u16(end+10)>128)throw Error('ZIP no válido.')
+ const result=new Map()
+ for(let i=0,p=u32(end+16);i<u16(end+10);i++){
+ if(u32(p)!==0x02014b50)throw Error('Directorio ZIP incorrecto.')
+ const name=new TextDecoder().decode(bytes.slice(p+46,p+46+u16(p+28))).split('/').pop()
+ const family=Object.keys(fontFiles).find(k=>fontFiles[k]+'.woff2'===name)
+ if(family){
+ const start=u32(p+42),method=u16(p+10),size=u32(p+24)
+ if(u32(start)!==0x04034b50||size>1048576||u16(p+8)&1||![0,8].includes(method))throw Error('Formato de ZIP no compatible.')
+ const offset=start+30+u16(start+26)+u16(start+28)
+ let data=bytes.slice(offset,offset+u32(p+20))
+ if(method===8){
+ const reader=new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader()
+ data=new Uint8Array(size)
+ let pos=0
+ for(;;){
+ const {done,value}=await reader.read()
+ if(done)break
+ if(pos+value.length>size){await reader.cancel();throw Error('Fuente demasiado grande.')}
+ data.set(value,pos);pos+=value.length
+ }
+ if(pos!==size)throw Error('Fuente incompleta.')
+ }
+ if(data.length!==size||new DataView(data.buffer).getUint32(0)!==0x774f4632)throw Error('Fuente incorrecta.')
+ result.set(family,data.buffer)
+ }
+ p+=46+u16(p+28)+u16(p+30)+u16(p+32)
+ }
+ if(result.size!==6)throw Error('Usa el ZIP con las seis fuentes WOFF2 de CLNDSTN.')
+ return result
+}
 async function loadFonts(){
  const panel=$('fontPanel')
  if(!panel)return
  const db=await fontStore().catch(()=>null)
  const statuses=[]
+ const picker=node(panel,'input')
+ picker.type='file';picker.accept='.zip,application/zip';picker.hidden=true
+ const importButton=action(panel,'Importar ZIP de fuentes',()=>picker.click())
+ const result=node(panel,'output')
+ picker.onchange=async()=>{
+ const file=picker.files[0]
+ if(!file)return
+ importButton.disabled=true
+ try{
+ const pack=await unpackFonts(file)
+ const faces=await Promise.all([...pack].map(async([family,bytes])=>[family,await new FontFace(family,bytes).load()]))
+ let saved=false
+ if(db)try{
+ await fontOp(db,'readwrite',s=>{let request;for(const [name,bytes] of pack)request=s.put(bytes,name);return request})
+ saved=true
+ }catch{}
+ for(const [family,face] of faces){
+ if(loadedFonts.has(family))document.fonts.delete(loadedFonts.get(family))
+ document.fonts.add(face);loadedFonts.set(family,face)
+ }
+ for(const status of statuses)status.textContent=saved?'Guardada':'Solo sesión'
+ fontRevision++;glyphCache.clear();refresh()
+ result.textContent=saved?'6 fuentes guardadas en este navegador.':'6 fuentes activas solo durante esta sesión.'
+ }catch(error){result.textContent=error.name==='Error'?error.message:'No se pudo abrir el ZIP de fuentes.'}
+ finally{picker.value='';importButton.disabled=false}
+ }
  async function install(family,bytes){
  const face=await new FontFace(family,bytes).load()
  if(loadedFonts.has(family))document.fonts.delete(loadedFonts.get(family))
@@ -1578,7 +1847,7 @@ async function loadFonts(){
  try{if(db)await fontOp(db,'readwrite',s=>s.clear())}
  catch{return message('No se pudo borrar el almacenamiento local.')}
  for(const face of loadedFonts.values())document.fonts.delete(face)
- loadedFonts.clear();fontRevision++;glyphCache.clear()
+ result.textContent='';loadedFonts.clear();fontRevision++;glyphCache.clear()
  for(const status of statuses)status.textContent='Sistema'
  refresh();message('Fuentes eliminadas de este navegador.')
  })
@@ -1616,7 +1885,7 @@ function writeTemplate(id,card,project){
  if(project)body.put(project,id)
  })
 }
-async function saveTemplate(name,id=crypto.randomUUID()){
+function projectSnapshot(){
  const ids=new Set(state.pages.flatMap(p=>p.layers.map(l=>l.id)))
  ids.add(state.background?.id)
  const media=[]
@@ -1625,15 +1894,21 @@ async function saveTemplate(name,id=crypto.randomUUID()){
  if(!file)throw Error('Falta un medio. Vuelve a cargarlo antes de guardar.')
  media.push([key,file])
  }
+ return {version:1,state:structuredClone(state),page,format:crop(),media}
+}
+async function saveTemplate(name,id=crypto.randomUUID()){
+ const snapshot=projectSnapshot()
  const preview=document.createElement('canvas')
  preview.width=180;preview.height=(1920-2*crop())/6
  draw(preview,state.pages[0],crop())
  const card={id,name,updated:Date.now(),count:state.pages.length,format:crop(),src:preview.toDataURL('image/png')}
- await writeTemplate(id,card,{version:1,state:structuredClone(state),page,format:crop(),media})
+ await writeTemplate(id,card,snapshot)
  $('templateName').value=''
 }
 async function useTemplate(id){
- const project=await readTemplates('projects',id)
+ return openProject(await readTemplates('projects',id))
+}
+function openProject(project,resume=false){
  if(project?.version!==1)throw Error('No se pudo abrir esta plantilla.')
  const map=new Map()
  for(const [key,file] of project.media){
@@ -1642,11 +1917,13 @@ async function useTemplate(id){
  map.set(key,fresh);files.set(fresh,file)
  loadMedia(fresh,src,typeof file==='string'?file.startsWith('data:video/'):file.type.startsWith('video/'),redraw)
  }
- checkpoint()
+ if(!resume)checkpoint()
  state=project.state;page=project.page;selected=-1;multi.clear();framing=null
  for(const layer of [...state.pages.flatMap(p=>p.layers),state.background])if(layer?.id)layer.id=map.get(layer.id)
  $('format').value=project.format
- library.close();refresh();panel('content');navigate('event')
+ if(!resume)library.close()
+ refresh();panel('content');navigate('event')
+ if(resume)return
  message('Copia abierta · Deshacer recupera el flyer anterior.')
 }
 async function libraryTask(fn,success=''){
@@ -1698,11 +1975,18 @@ library.oncancel=e=>{if(savingTemplate)e.preventDefault()}
 library.onclose=()=>catalog.replaceChildren()
 
 new ResizeObserver(fit).observe($('stage'))
-if($('fontPanel')&&!draft){
- for(const p of state.pages)for(const l of p.layers)if(l.font)while(capHeight(l)>20&&minWidth(l,p)>1080-l.x)l.cap=capHeight(l)-20
+async function startStudio(){
+ document.querySelector('main').inert=true
+ try{
+ if(remoteEnabled)remoteFolder=await readTemplates('projects','drive-folder').catch(()=>null)
+ if(!remoteFolder&&window.showDirectoryPicker)destination=await readTemplates('projects','export-folder').catch(()=>null)
+ await loadFonts()
+ await Promise.all([...fonts,'Extra','Mark'].map(f=>document.fonts.load('200px '+f)))
+ fontRevision++;glyphCache.clear()
+ const recent=!draft&&await readTemplates('projects','last-export').catch(()=>null)
+ if(recent){openProject(recent,true);message('Último flyer exportado · Recuperado de este navegador.');return}
+ message('Shift + clic para sumar bloques · Arrastra desde un espacio vacío para seleccionar.')
+ }catch{message('No se pudieron recuperar todas las fuentes o el último flyer.')}
+ finally{document.querySelector('main').inert=false;refresh()}
 }
-loadFonts()
-refresh()
-Promise.all([...fonts,'Extra','Mark'].map(f=>document.fonts.load('200px '+f))).then(()=>{
- fontRevision++;glyphCache.clear();redraw();message('Shift + clic para sumar bloques · Arrastra desde un espacio vacío para seleccionar.')
-}).catch(()=>message('Faltan fuentes locales. Revisa public/fonts.'))
+startStudio()

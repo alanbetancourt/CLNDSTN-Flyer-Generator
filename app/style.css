@@ -1,3 +1,7 @@
+#driveTools{border-block:1px solid var(--edge);padding-bottom:10px}
+#folderName,#fontPanel output{font:var(--mono);color:#ffbd86;overflow-wrap:anywhere}
+#driveTools .row{flex-wrap:wrap}
+#fontPanel output{display:block;margin-bottom:8px}
 .sheet{min-width:0;overflow:clip}
 .sheet canvas{max-width:100%}
 @font-face{font-family:Extra;src:url('../public/fonts/Sofachrome_Italic.woff2')}
