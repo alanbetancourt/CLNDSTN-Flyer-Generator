@@ -1300,15 +1300,19 @@ function ensureGoogle(){
 function authorize(){
  if(remoteAuth&&remoteUntil>Date.now())return Promise.resolve()
  return new Promise((resolve,reject)=>{
- const fail=()=>reject(Error('Drive no se conectó. Puedes descargar el archivo.'))
+ const fail=e=>{
+ const code=e?.type||e?.error
+ const reason={popup_failed_to_open:'Permite ventanas emergentes para conectar Drive.',popup_closed:'Se cerró la ventana de Google. Vuelve a conectar.',access_denied:'No se autorizó el acceso a Drive.',invalid_client:'Google no reconoció el cliente web.',origin_mismatch:'Este dominio no está autorizado en Google.'}
+ reject(Error(reason[code]||'Drive no se conectó. Puedes descargar el archivo.'))
+ }
  google.accounts.oauth2.initTokenClient({
  client_id:driveConfig.client,scope:'https://www.googleapis.com/auth/drive.file',
  include_granted_scopes:false,error_callback:fail,
  callback:r=>{
- if(!r.access_token||r.error)return fail()
+ if(!r.access_token||r.error)return fail(r)
  remoteAuth=r.access_token;remoteUntil=Date.now()+(Number(r.expires_in)-60)*1000;resolve()
  }
- }).requestAccessToken({prompt:''})
+ }).requestAccessToken({prompt:'select_account'})
  })
 }
 async function driveRequest(path,options={}){
@@ -1319,6 +1323,7 @@ async function driveRequest(path,options={}){
 }
 async function selectRemoteFolder(){
  await authorize()
+ delivery.close()
  const picker=google.picker
  const view=new picker.DocsView(picker.ViewId.FOLDERS).setIncludeFolders(true).setSelectFolderEnabled(true).setMimeTypes('application/vnd.google-apps.folder')
  const folder=await new Promise((resolve,reject)=>{
@@ -1377,10 +1382,13 @@ async function uploadBatch(root,entries){
 $('cloud').onclick=async()=>{
  if(busy)return
  const selectedSlides=Array.from(thumbs.children,b=>b.getAttribute('aria-pressed'))
- delivery.close()
+ busy=true
+ $('cloud').disabled=true
  let error
  try{await selectRemoteFolder()}catch(e){error=e.message||'Error al conectar Drive.'}
- delivery.showModal();chooseFormat(videoMode)
+ finally{busy=false;$('cloud').disabled=false}
+ if(!delivery.open)delivery.showModal()
+ chooseFormat(videoMode)
  Array.from(thumbs.children).forEach((b,i)=>b.setAttribute('aria-pressed',selectedSlides[i]))
  showDestination();deliveryCount()
  if(error)$('folderName').textContent=error
@@ -1474,7 +1482,7 @@ $('export').onclick=async()=>{
 }
 $('dismiss').onclick=()=>delivery.close()
 delivery.oncancel=e=>{if(busy)e.preventDefault()}
-delivery.onclose=()=>thumbs.replaceChildren()
+delivery.onclose=()=>{if(!delivery.open)thumbs.replaceChildren()}
 $('imageMode').onclick=()=>chooseFormat(false)
 $('videoMode').onclick=()=>chooseFormat(true)
 $('allSlides').onclick=()=>{
