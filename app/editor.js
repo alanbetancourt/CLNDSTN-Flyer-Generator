@@ -1222,14 +1222,16 @@ function animate(t){
 }
 requestAnimationFrame(animate)
 function loadMedia(id,src,video,done){
+ return new Promise(resolve=>{
  const a=video?document.createElement('video'):new Image()
  function ready(){
- assets.set(id,a);done();updatePlayback()
+ assets.set(id,a);resolve();done();updatePlayback()
  if(video)message('Video en bucle. Doble clic para encuadrar. El PNG guarda el fotograma actual.')
  }
- a.onerror=()=>message('No se pudo abrir ese archivo.')
+ a.onerror=()=>{resolve();message('No se pudo abrir ese archivo.')}
  if(video){a.muted=true;a.loop=true;a.playsInline=true;a.preload='auto';a.addEventListener('loadeddata',ready,{once:true})}else a.onload=ready
  a.src=src
+ })
 }
 $('undo').onclick=()=>travel(historyBack,future)
 $('redo').onclick=()=>travel(future,historyBack)
@@ -1285,28 +1287,109 @@ async function archive(entries){
 const driveConfig=null
 const remoteEnabled=driveConfig&&location.origin==='https://clndstn-flyer-generator.vercel.app'
 let remoteAuth,remoteUntil=0,remoteFolder=null,googleReady=null
+const driveSession='clndstn-drive-return'
+const driveScope='https://www.googleapis.com/auth/drive.file'
+function readDriveReturn(){
+ if(!remoteEnabled)return
+ const args=new URLSearchParams(location.hash.slice(1))
+ const callback=args.has('access_token')||args.has('error')
+ if(callback)window.history.replaceState(null,'',location.pathname)
+ let nonce
+ try{nonce=sessionStorage.getItem(driveSession)}catch{return}
+ if(!nonce)return
+ const valid=callback&&args.get('state')===nonce&&!args.has('error')
+ return {nonce,token:valid?args.get('access_token'):null,expires:Number(args.get('expires_in'))}
+}
+const driveReturn=readDriveReturn()
+async function connectHere(pick){
+ if(busy||!remoteEnabled)return
+ busy=true
+ $('folderName').textContent='Guardando el flyer antes de abrir Google…'
+ delivery.inert=true
+ try{
+ const nonce=crypto.randomUUID()
+ const snapshot={project:projectSnapshot(),video:videoMode,pick,at:Date.now(),
+ slides:Array.from(thumbs.children,b=>b.getAttribute('aria-pressed')==='true')}
+ const key='return-'+nonce
+ sessionStorage.setItem(driveSession,nonce)
+ await templateDB(['projects'],'readwrite',tx=>tx.objectStore('projects').put(snapshot,key))
+ const params=new URLSearchParams({client_id:driveConfig.client,redirect_uri:location.origin+'/',
+ response_type:'token',scope:driveScope,state:nonce,prompt:'select_account',include_granted_scopes:'false'})
+ location.assign('https://accounts.google.com/o/oauth2/v2/auth?'+params)
+ }catch{
+ try{sessionStorage.removeItem(driveSession)}catch{}
+ delivery.inert=false;busy=false
+ $('folderName').textContent='No se pudo guardar la sesión local. Prueba Abrir en ventana.'
+ }
+}
+window.addEventListener('pageshow',e=>{
+ if(e.persisted&&delivery.inert){
+ busy=false;delivery.inert=false;showDestination()
+ const nonce=sessionStorage.getItem(driveSession)
+ sessionStorage.removeItem(driveSession)
+ if(nonce)clearDriveDraft(nonce)
+ }
+})
+function clearDriveDraft(nonce){
+ return templateDB(['projects'],'readwrite',tx=>tx.objectStore('projects').delete('return-'+nonce)).catch(()=>{})
+}
+async function resumeDrive({nonce,token,expires}){
+ driveReturn.token=null
+ const saved=await readTemplates('projects','return-'+nonce)
+ if(!saved){sessionStorage.removeItem(driveSession);return false}
+ await openProject(saved.project,true)
+ sessionStorage.removeItem(driveSession)
+ await clearDriveDraft(nonce)
+ chooseFormat(saved.video)
+ Array.from(thumbs.children).forEach((b,i)=>b.setAttribute('aria-pressed',!b.disabled&&saved.slides[i]))
+ if(token&&expires>60&&Date.now()-saved.at<900000){
+ remoteAuth=token;remoteUntil=Date.now()+(expires-60)*1000
+ }else{
+ showDestination();deliveryCount();delivery.showModal()
+ $('folderName').textContent='Flyer recuperado. Google no se conectó. Vuelve a intentarlo.'
+ return true
+ }
+ if(saved.pick||!remoteFolder)await $('cloud').onclick()
+ else{showDestination();deliveryCount();delivery.showModal()}
+ return true
+}
+$('driveTab').onclick=()=>remoteAuth&&remoteUntil>Date.now()?$('cloud').onclick():connectHere(true)
 function ensureGoogle(){
  if(!googleReady){
  const script=src=>new Promise((resolve,reject)=>{
  const tag=document.createElement('script')
  tag.src=src;tag.onload=resolve;tag.onerror=reject;document.head.append(tag)
  })
- googleReady=Promise.all([script('https://accounts.google.com/gsi/client'),script('https://apis.google.com/js/api.js')])
+ googleReady=script('https://apis.google.com/js/api.js')
  .then(()=>new Promise((resolve,reject)=>gapi.load('picker',{callback:resolve,onerror:reject,timeout:15000,ontimeout:reject})))
  .catch(()=>{googleReady=null;throw Error('No se pudo cargar Google Drive.')})
  }
  return googleReady
 }
-function authorize(){
- if(remoteAuth&&remoteUntil>Date.now())return Promise.resolve()
+let popupReady
+function preloadPopup(){
+ if(!window.google?.accounts?.oauth2){
+ popupReady??=new Promise((resolve,reject)=>{
+ const tag=document.createElement('script')
+ tag.src='https://accounts.google.com/gsi/client';tag.onload=resolve
+ tag.onerror=()=>{popupReady=null;reject(Error('Usa Conectar Google Drive en esta pestaña.'))}
+ document.head.append(tag)
+ })
+ return popupReady
+ }
+ return Promise.resolve()
+}
+async function authorize(){
+ if(remoteAuth&&remoteUntil>Date.now())return
+ await preloadPopup()
  return new Promise((resolve,reject)=>{
  const fail=e=>{
  const code=e?.type||e?.error
- const reason={popup_failed_to_open:'Permite ventanas emergentes para conectar Drive.',popup_closed:'Se cerró la ventana de Google. Vuelve a conectar.',access_denied:'No se autorizó el acceso a Drive.',invalid_client:'Google no reconoció el cliente web.',origin_mismatch:'Este dominio no está autorizado en Google.'}
+ const reason={popup_failed_to_open:'Usa el botón de Drive en esta pestaña.',popup_closed:'Se cerró la ventana de Google. Vuelve a conectar.',access_denied:'No se autorizó el acceso a Drive.',invalid_client:'Google no reconoció el cliente web.',origin_mismatch:'Este dominio no está autorizado en Google.'}
  reject(Error(reason[code]||'Drive no se conectó. Puedes descargar el archivo.'))
  }
  google.accounts.oauth2.initTokenClient({
- client_id:driveConfig.client,scope:'https://www.googleapis.com/auth/drive.file',
+ client_id:driveConfig.client,scope:driveScope,
  include_granted_scopes:false,error_callback:fail,
  callback:r=>{
  if(!r.access_token||r.error)return fail(r)
@@ -1323,7 +1406,8 @@ async function driveRequest(path,options={}){
 }
 async function selectRemoteFolder(){
  await authorize()
- delivery.close()
+ await ensureGoogle()
+ if(delivery.open)delivery.close()
  const picker=google.picker
  const view=new picker.DocsView(picker.ViewId.FOLDERS).setIncludeFolders(true).setSelectFolderEnabled(true).setMimeTypes('application/vnd.google-apps.folder')
  const folder=await new Promise((resolve,reject)=>{
@@ -1401,8 +1485,9 @@ function folderFor(data){
 }
 function showDestination(){
  $('driveTools').hidden=!remoteEnabled&&!window.showDirectoryPicker
- $('cloud').hidden=!remoteEnabled
- $('cloud').textContent=remoteFolder?'Cambiar en Drive':'Conectar Google Drive'
+ $('driveTab').hidden=!remoteEnabled
+ $('driveTab').textContent=remoteFolder?'Cambiar en Drive':'Conectar Google Drive'
+ $('cloud').hidden=!remoteEnabled||!!(remoteAuth&&remoteUntil>Date.now())
  $('chooseFolder').hidden=!window.showDirectoryPicker||!!remoteFolder
  $('chooseFolder').textContent=destination?'Cambiar carpeta local':'Carpeta local'
  $('disconnect').hidden=!destination&&!remoteFolder
@@ -1476,7 +1561,7 @@ $('export').onclick=async()=>{
  showDestination()
  if(remoteEnabled){
  $('cloud').disabled=true
- ensureGoogle().then(()=>$('cloud').disabled=false).catch(e=>$('folderName').textContent=e.message)
+ preloadPopup().then(()=>$('cloud').disabled=false).catch(()=>$('cloud').hidden=true)
  }
  delivery.showModal()
 }
@@ -1495,15 +1580,15 @@ $('deliver').onclick=async()=>{
  if(busy)return
  const indices=Array.from(thumbs.children).flatMap((b,i)=>b.getAttribute('aria-pressed')==='true'?[i]:[])
  if(!indices.length)return
+ if(remoteFolder&&(!remoteAuth||remoteUntil<=Date.now()))return connectHere(false)
  busy=true
  const buttons=Array.from(delivery.querySelectorAll('button:enabled'))
  buttons.forEach(b=>b.disabled=true)
  const entries=[]
  let target=remoteFolder||destination,folderFailed=false
  try{
- if(target)try{
- if(remoteFolder){if(!googleReady||$('cloud').disabled&&!buttons.includes($('cloud')))throw Error();await authorize()}
- else if(await target.requestPermission({mode:'readwrite'})!=='granted')throw Error()
+ if(target&&!remoteFolder)try{
+ if(await target.requestPermission({mode:'readwrite'})!=='granted')throw Error()
  }catch{target=null;folderFailed=true}
  for(const index of indices){
  $('deliveryInfo').textContent='Procesando slide '+(index+1)+'…'
@@ -1917,13 +2002,14 @@ async function useTemplate(id){
  return openProject(await readTemplates('projects',id))
 }
 function openProject(project,resume=false){
+ const pending=[]
  if(project?.version!==1)throw Error('No se pudo abrir esta plantilla.')
  const map=new Map()
  for(const [key,file] of project.media){
  const src=typeof file==='string'?file:URL.createObjectURL(file)
  const fresh=typeof file==='string'?crypto.randomUUID():src
  map.set(key,fresh);files.set(fresh,file)
- loadMedia(fresh,src,typeof file==='string'?file.startsWith('data:video/'):file.type.startsWith('video/'),redraw)
+ pending.push(loadMedia(fresh,src,typeof file==='string'?file.startsWith('data:video/'):file.type.startsWith('video/'),redraw))
  }
  if(!resume)checkpoint()
  state=project.state;page=project.page;selected=-1;multi.clear();framing=null
@@ -1931,7 +2017,7 @@ function openProject(project,resume=false){
  $('format').value=project.format
  if(!resume)library.close()
  refresh();panel('content');navigate('event')
- if(resume)return
+ if(resume)return Promise.all(pending)
  message('Copia abierta · Deshacer recupera el flyer anterior.')
 }
 async function libraryTask(fn,success=''){
@@ -1991,6 +2077,7 @@ async function startStudio(){
  await loadFonts()
  await Promise.all([...fonts,'Extra','Mark'].map(f=>document.fonts.load('200px '+f)))
  fontRevision++;glyphCache.clear()
+ if(driveReturn&&await resumeDrive(driveReturn))return
  const recent=!draft&&await readTemplates('projects','last-export').catch(()=>null)
  if(recent){openProject(recent,true);message('Último flyer exportado · Recuperado de este navegador.');return}
  message('Shift + clic para sumar bloques · Arrastra desde un espacio vacío para seleccionar.')
