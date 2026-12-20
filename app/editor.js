@@ -487,8 +487,11 @@ function redraw(){
 function fit(){
  const stage=$('stage'),height=1920-2*crop()
  $('dimensions').textContent='PNG '+outputSize(crop()).join(' × ')
- scale=mag*Math.max(.07,Math.min((stage.clientWidth-42)/(1080*state.pages.length),(stage.clientHeight-42)/height))
+ const compact=matchMedia('(max-width:880px)').matches
+ const inset=compact?16:42
+ scale=mag*Math.max(.07,Math.min((stage.clientWidth-inset)/(1080*(compact?1:state.pages.length)),(stage.clientHeight-inset)/height))
  document.querySelectorAll('.sheet').forEach(el=>{el.style.width=1080*scale+'px';el.style.height=height*scale+'px'})
+ if(compact&&mag===1)stage.scrollLeft=8+(page+.5)*1080*scale-stage.clientWidth/2
  $('zoom').textContent=Math.round(scale*100)+'%'
  redraw()
 }
@@ -1160,7 +1163,7 @@ function refresh(){
  el.onlostpointercapture=()=>{if(gesture){gesture.marquee?.remove();gesture=null;syncSelection()}}
  el.onpointerup=()=>{if(!gesture)return;gesture.marquee?.remove();if(gesture.moved&&!framing)transfer();gesture=null;syncSelection()}
  })
- fields();controls();fit();stage.scrollLeft=left;stage.scrollTop=top
+ fields();controls();fit();if(mag!==1||!matchMedia('(max-width:880px)').matches)stage.scrollLeft=left;stage.scrollTop=top
 }
 function syncSelection(){
  mobileTools();updateOutput()
