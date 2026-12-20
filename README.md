@@ -1,8 +1,8 @@
 # Clandestina Flyer Generator · 2026
 
-Versión 0.9.2 · Editor 2026. Editor interno en HTML, JavaScript y Canvas.
+Versión 0.9.7 · Editor 2026. Editor interno en HTML, JavaScript y Canvas.
 
-[Especificación vigente](docs/PRODUCT_SPEC.md) · [Decisiones](docs/DECISIONS.md) · [Cambios y pruebas](docs/RELEASE_6_1.md) · [Recursos](docs/ASSET_INTAKE.md)
+[0.9.7 y próximos pasos de motion](docs/RELEASE_0_9_7.md) · [Especificación vigente](docs/PRODUCT_SPEC.md) · [Decisiones](docs/DECISIONS.md) · [Cambios y pruebas](docs/RELEASE_6_1.md) · [Recursos](docs/ASSET_INTAKE.md)
 
 ## Versiones
 
