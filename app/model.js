@@ -11,12 +11,16 @@ const trackingSteps={
  Suisse:[-95,-80,-70,-60,-45],
  Sofa:[80,100,120,140,142],
  Skrappa:[-10,-5,0,5,10],
- Extra:[-10,-5,0,5,10]
+ Extra:[-10,-5,0,5,10],
+ Mark:[50,50,50,50,50]
 }
+// Old templates store a preset index. New edits store the actual Illustrator value.
+const trackingRange={Cardinal:[-120,120],Suisse:[-150,120],Sofa:[-60,300],Extra:[-150,250],Skrappa:[-60,120],Mark:[-100,200]}
+const trackingValue=(font,level,height)=>level?.value??trackingSteps[font][level??defaultLevel(font,height)]
 // Highlight widths always cover whole columns, even for old editable files.
 const gridWidth=n=>Math.ceil(Math.max(1,n-1e-7)/40)*40
 function typeWidth(l,minimum){
- return l.paper>=0?gridWidth(Math.max(minimum,l.highlightW||0)):Math.max(1,Math.ceil(minimum))
+ return l.paper>=0?gridWidth(l.highlightW||minimum):Math.max(1,Math.ceil(minimum))
 }
 // Keep the original slot indices so expanding the palette restores each assignment.
 function paletteSlot(i,n){

@@ -1,6 +1,6 @@
 # Clandestina Flyer Generator · 2026
 
-Versión 0.9.8 · Editor 2026. Editor interno en HTML, JavaScript y Canvas.
+Versión 0.9.9 · Editor 2026. Editor interno en HTML, JavaScript y Canvas.
 
 [0.9.7 y próximos pasos de motion](docs/RELEASE_0_9_7.md) · [Especificación vigente](docs/PRODUCT_SPEC.md) · [Decisiones](docs/DECISIONS.md) · [Cambios y pruebas](docs/RELEASE_6_1.md) · [Recursos](docs/ASSET_INTAKE.md)
 
@@ -55,9 +55,9 @@ Abre http://127.0.0.1:8716/ y recarga después de cada compilación. Git contien
 
 ## Tipografía y orden del carrusel
 
-La altura de cada renglón va de la línea base a la parte superior de la H mayúscula. Los acentos y descendientes pueden sobresalir. El tracking se expresa en milésimas de em, con niveles 0 a 4. El logo usa mayor separación por defecto al reducir la altura. La elección manual prevalece hasta cambiar la fuente.
+La altura de cada renglón va de la línea base a la parte superior de la H mayúscula. Los acentos y descendientes pueden sobresalir. El tracking se expresa en milésimas de em, en pasos de 1. Los números de fecha usan su propio tracking sin justificar. Las plantillas anteriores conservan sus niveles. El logo usa mayor separación por defecto al reducir la altura. La elección manual prevalece hasta cambiar la fuente.
 
-El highlight empieza con el ancho de la línea más larga, redondeado al píxel superior, y la altura de los renglones. Crece y se reduce al editar. Puedes ampliar cada eje y usar **Ajustar al texto** para restablecer ambos. Todos los textos editables tienen altura de mayúsculas por renglón y accesos de 20, 40 y 80 px. Activa Highlight para ajustar el alto de la caja y la alineación horizontal y vertical dentro de ella. La marca CLNDSTN® se puede mover y tiene tracking +50 en milésimas de em.
+El highlight empieza con el ancho de la línea más larga, redondeado hacia arriba a múltiplos de 40 px, y la altura de los renglones. Crece y se reduce al editar. Puedes reducir el ancho hasta 40 px sin recortar letras, ampliar cada eje y usar **Ajustar al texto** para restablecer ambos. Todos los textos editables tienen altura de mayúsculas por renglón y accesos de 20, 40 y 80 px. Activa Highlight para ajustar el alto de la caja y la alineación horizontal y vertical dentro de ella. La marca CLNDSTN® se puede mover y tiene por defecto tracking +50 en milésimas de em.
 
 Las flechas a los lados de los números mueven el slide seleccionado junto con sus capas. Los bloques que cruzan una unión viajan con el slide que los contiene. El fondo continuo conserva su posición. Deshacer y Rehacer admiten los cambios de orden.
 

@@ -58,7 +58,7 @@ function supported(c,font,text){
 function drawText(c,text,font,x,y,w,h,ink,paper=-1,level=null,style=null){
  if(!text.trim())return
  c.save()
- const registered=level==='mark'&&text.endsWith('®')
+ const registered=style?.key==='mark'&&text.endsWith('®')
  if(registered)text=text.slice(0,-1)
  text=supported(c,font,text)
  c.font='1000px '+font+', Arial'
@@ -66,11 +66,9 @@ function drawText(c,text,font,x,y,w,h,ink,paper=-1,level=null,style=null){
  c.fontKerning='normal'
  const cap=c.measureText('H').actualBoundingBoxAscent||700
  const k=h/cap
- const amount=level==='mark'?50:trackingSteps[font][level??defaultLevel(font,h)]
+ const amount=trackingValue(font,level,h)
  const nativeSpacing='letterSpacing' in c
  if(nativeSpacing)c.letterSpacing=amount+'px'
- const digits=font==='Extra'&&/^\d{2}$/.test(text)
- if(digits&&nativeSpacing)c.letterSpacing='0px'
  const m=c.measureText(text)
  const start=m.actualBoundingBoxLeft
  const base=y+h
@@ -85,17 +83,6 @@ function drawText(c,text,font,x,y,w,h,ink,paper=-1,level=null,style=null){
  right=x+k*(offset+factor*(r.actualBoundingBoxLeft+r.actualBoundingBoxRight))
  c.restore()
  }
- let pair
- if(digits){
- const [a,b]=Array.from(text,ch=>c.measureText(ch))
- const first=a.actualBoundingBoxLeft+a.actualBoundingBoxRight
- const last=b.actualBoundingBoxLeft+b.actualBoundingBoxRight
- const natural=m.actualBoundingBoxLeft+m.actualBoundingBoxRight+amount
- const min=Math.min(natural,Math.max(first+last-.18*cap,natural-.065*cap))
- const width=clamp(w/k,min,natural+Math.min(.48*cap,Math.max(.22*cap,40/k)))
- right=x+k*(bounds?min:width)
- pair=[a.actualBoundingBoxLeft,width-last+b.actualBoundingBoxLeft]
- }
  if(bounds){
  bounds.right=Math.max(bounds.right,right)
  bounds.minimum=Math.max(bounds.minimum,(right-x)*bounds.width/w)
@@ -104,7 +91,7 @@ function drawText(c,text,font,x,y,w,h,ink,paper=-1,level=null,style=null){
  bounds.bottom=Math.max(bounds.bottom,base+k*m.actualBoundingBoxDescent+bounds.shift)
  }else{
  if(paper>=0){c.fillStyle=color(paper);c.fillRect(x,y,w,h)}
- c.translate(x+Math.max(0,w-(right-x))*(digits ? .5 : alignment/100),base);c.scale(k,k)
+ c.translate(x+Math.max(0,w-(right-x))*(alignment/100),base);c.scale(k,k)
  c.fillStyle=color(ink)
  if(style?.gradient&&style.gradient!=='solid'){
  const vertical=style.vertical
@@ -112,8 +99,7 @@ function drawText(c,text,font,x,y,w,h,ink,paper=-1,level=null,style=null){
  stops(style).forEach(([pos,i])=>gradient.addColorStop(pos,color(i)))
  c.fillStyle=gradient
  }
- if(pair){c.fillText(text[0],pair[0],0);c.fillText(text[1],pair[1],0)}
- else if(nativeSpacing||!amount)c.fillText(text,start,0)
+ if(nativeSpacing||!amount)c.fillText(text,start,0)
  else{
  let prefix='',i=0
  for(const ch of text){
@@ -150,7 +136,7 @@ function textBounds(l,p){
 }
 function renderType(c,l,p){
  const height=boxHeight(l,p),cap=capHeight(l)
- if(!bounds&&l.paper>=0){c.fillStyle=color(l.paper);c.fillRect(0,0,l.w,height)}
+ if(!bounds&&l.paper>=0){c.fillStyle=color(l.paper);c.fillRect(0,0,l.paperWidth??l.w,height)}
  c.save();c.translate(0,(height-textHeight(l,p))*(l.alignY||0)/100)
  alignment=l.alignX||0
  if(l.key==='date'){
@@ -200,7 +186,7 @@ function typeset(c,l,p){
  l.text.split('|').forEach((col,i)=>col.split('\n').forEach((line,j)=>drawText(c,line,font,i*w/2,j*cap,w/2,cap,ink,-1,tracking,l)))
  return
  }
- rowsFor(l,p).forEach((row,i)=>drawText(c,row,font,0,i*(cap+(l.leading||0)),w,cap,ink,-1,key==='mark'?'mark':tracking,l))
+ rowsFor(l,p).forEach((row,i)=>drawText(c,row,font,0,i*(cap+(l.leading||0)),w,cap,ink,-1,tracking,l))
 }
 function mediaSize(l){
  const a=assets.get(l.id),iw=a?.videoWidth||a?.naturalWidth,ih=a?.videoHeight||a?.naturalHeight
@@ -284,9 +270,10 @@ function composite(c,l,p,dx){
  if(l.paper>=0&&slot(l.paper)===slot(l.ink))l={...l,paper:alternate(l.paper,l.ink)}
  const box=l.font?textBounds(l,p):{top:0,bottom:l.h,right:l.w}
  if(l.font){
- const width=typeWidth(l,box.minimum)
+ const paperWidth=typeWidth(l,box.minimum)
+ const width=Math.max(paperWidth,Math.ceil(box.minimum))
  if(box.date)l={...l,numW:gridWidth(box.num)}
- if(width!==l.w){l={...l,w:width};box.right=width}
+ l={...l,w:width,paperWidth};box.right=width
  }
  const x=l.x+dx
  const margin=l.font?Math.ceil(capHeight(l)*.12)+bleed:bleed
@@ -401,13 +388,12 @@ function boxHeight(l,p){
  if(!l.font)return l.h
  return Math.max(textHeight(l,p),l.paper>=0?l.highlightH||0:0)
 }
-// Keep the requested width intact so shortening a line can restore it.
-function minWidth(l,p){
- if(!l.font)return 40
- const measured=textBounds(l,p).minimum
- return typeWidth({...l,highlightW:0},measured)
+// Keep the entire text selectable even if the paper is narrower.
+function boxWidth(l,p){
+ if(!l.font)return l.w
+ const minimum=textBounds(l,p).minimum
+ return Math.max(Math.ceil(minimum),typeWidth(l,minimum))
 }
-const boxWidth=(l,p)=>l.font?typeWidth(l,textBounds(l,p).minimum):l.w
 function widthControl(parent,l){
  const label=node(parent,'label')
  const readout=node(label,'span'),input=node(label,'input')
@@ -415,12 +401,12 @@ function widthControl(parent,l){
  let editing=false
  input.oninput=()=>{
  if(!editing)checkpoint()
- editing=true;l.highlightW=+input.value===+input.min?0:+input.value
+ editing=true;l.highlightW=+input.value
  updateWidth();scheduleRender()
  }
  input.onchange=()=>{editing=false}
  function updateWidth(){
- const min=minWidth(l,current()),width=typeWidth(l,min)
+ const min=40,width=typeWidth(l,textBounds(l,current()).minimum)
  input.min=min;input.max=Math.max(min,width,state.pages.length*1080)
  input.value=width
  readout.textContent='Ancho del highlight · '+width+' px'
@@ -530,18 +516,20 @@ function trackingSlider(parent,l,font,key,title){
  const label=node(parent,'label')
  const readout=node(label,'span')
  const input=node(label,'input')
- Object.assign(input,{type:'range',min:0,max:4,step:1,ariaLabel:title})
+ const [min,max]=trackingRange[font]
+ Object.assign(input,{type:'range',min,max,step:1,ariaLabel:title})
  function display(){
- const level=l[key]??defaultLevel(font,capHeight(l))
+ const level=trackingValue(font,l[key],capHeight(l))
  input.value=level
- readout.textContent=title+' · '+level+' ('+trackingSteps[font][level]+')'
+ readout.textContent=title+' · '+(level>0?'+':'')+level
  }
  let editing=false
  input.oninput=()=>{
  if(!editing)checkpoint()
- editing=true;l[key]=+input.value;display();scheduleRender()
+ editing=true;l[key]={value:+input.value};display();scheduleRender()
  }
  input.onchange=()=>{editing=false}
+ action(parent,'Restablecer '+title.toLowerCase(),()=>{checkpoint();l[key]=null;display();scheduleRender()})
  display()
  return display
 }
@@ -783,7 +771,7 @@ function controls(rebuild=true){
  const options={Skrappa:'WT Skrappa',Cardinal:'Cardinal Photo',Suisse:'Suisse Bold'}
  dropdown(el,'Tipografía',options,l.font,v=>{l.font=v;l.tracking=null;controls()})
  }
- el.updateLevel=l.font&&l.key!=='mark'&&l.part!=='number'?trackingSlider(el,l,l.font,'tracking','Tracking'):null
+ el.updateLevel=l.font&&l.part!=='number'?trackingSlider(el,l,l.font,'tracking','Tracking'):null
  if(l.key==='date'&&l.part!=='day')trackingSlider(el,l,'Extra','numberTracking','Tracking del número')
  if(selected===-2)return
  if(l.key==='media'){
