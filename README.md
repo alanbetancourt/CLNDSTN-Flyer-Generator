@@ -1,6 +1,6 @@
 # Clandestina Flyer Generator · 2026
 
-Versión 0.9.7 · Editor 2026. Editor interno en HTML, JavaScript y Canvas.
+Versión 0.9.8 · Editor 2026. Editor interno en HTML, JavaScript y Canvas.
 
 [0.9.7 y próximos pasos de motion](docs/RELEASE_0_9_7.md) · [Especificación vigente](docs/PRODUCT_SPEC.md) · [Decisiones](docs/DECISIONS.md) · [Cambios y pruebas](docs/RELEASE_6_1.md) · [Recursos](docs/ASSET_INTAKE.md)
 
@@ -50,7 +50,7 @@ Abre http://127.0.0.1:8716/ y recarga después de cada compilación. Git contien
 - Brief inicial: disponible.
 - Prototipo local de Popsada con dos slides. Abrir `dist/index.html` después de compilar con `node scripts/build.mjs` desde esta carpeta.
 - Elegir slide, editar campos, agregar cada persona por separado y arrastrar bloques. La fecha y el tono se comparten. Título y horario se vinculan por defecto. Desactiva la vinculación para personalizarlos por slide. Usa Guardar antes de recargar y abre el HTML descargado para seguir editando. La copia local incluye las fuentes y los medios, mantenla en local.
-- El PNG se dibuja a 5× para Story (5400 × 9600 px) y Post (5400 × 7200 px). Si el navegador rechaza ese tamaño, se intenta 2× y se informa la resolución obtenida. El video mantiene 2×. El PNG conserva el fotograma actual. Si hay video visible, Video graba el slide activo en tiempo real y sin audio, desde el inicio hasta la duración del clip más largo. Mantén la pestaña activa. Se intenta MP4 y se permite WebM si el navegador lo requiere.
+- El PNG se dibuja a 5× para Story (5400 × 9600 px) y Post (5400 × 7200 px). Si el navegador rechaza ese tamaño, se intenta 2× y se informa la resolución obtenida. El PNG conserva el fotograma actual. Video genera un MP4 H.264 sin audio por slide seleccionado, con 360 cuadros a 30 fps (12 segundos). Story usa 1080 × 1920 y Post 1080 × 1440. Los clips se repiten o se recortan a velocidad normal. Requiere WebCodecs con codificación H.264. El empaquetador mp4-muxer 5.2.2 se incluye con su licencia MIT.
 - Los archivos en public/fonts son locales. Las rutas exactas están en app/style.css. El HTML generado incluye fuentes de prueba y se mantiene fuera de Git.
 
 ## Tipografía y orden del carrusel
@@ -72,7 +72,7 @@ Las flechas a los lados de los números mueven el slide seleccionado junto con s
 
 - Talento agrupa HostedBy, OnDecks, TheDolls y Gogos. Abre Logos para agregar instancias independientes de CLNDSTN en Sofachrome.
 - El nombre usa los bloques Fecha visibles del carrusel en orden cronológico. Duplica Fecha y edita la copia para añadir otra fecha. Se omiten días repetidos y se usa la semana ISO del primero. Si no hay fechas visibles se usa la fecha principal.
-- El HTML guarda el carrusel entero. PNG y video exportan un solo slide. Story y Post usan el mismo nombre base.
+- El HTML guarda el carrusel entero. PNG y video generan un archivo por slide seleccionado. Story y Post usan el mismo nombre base.
 - En móvil, toca un elemento del flyer para editar el bloque. Las pestañas inferiores separan Contenido, Bloque y Salida. La vista previa local en 127.0.0.1 solo funciona en la máquina donde corre el servidor.
 
 ## Estructura

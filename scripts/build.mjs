@@ -6,7 +6,7 @@ const online=process.argv.includes('--web')||process.env.VERCEL==='1'
 const embed=p=>'data:'+(p.endsWith('.jpg')?'image/jpeg':'font/'+p.split('.').pop())+';base64,'+readFileSync('app/'+p).toString('base64')
 const styles=read('style.css')
 const css=online?styles.replace(/^@font-face.*$/gm,''):styles.replace(/url\('([^']+)'\)/g,(_,path)=>"url('"+embed(path)+"')")
-let js=['model.js','editor.js'].map(read).join('\n')
+let js=['mp4-muxer.js','model.js','editor.js'].map(read).join('\n')
 const {GOOGLE_WEB_CLIENT_ID:client,GOOGLE_PICKER_BROWSER_KEY:key}=process.env
 if(online&&client&&key){
  if(!/^\d+-[\w-]+\.apps\.googleusercontent\.com$/.test(client)||!/^AIza[\w-]{35}$/.test(key))throw Error('Invalid public Picker configuration')

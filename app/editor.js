@@ -26,7 +26,7 @@ function stops(l,mode=l.gradient){
  return [[0,a],[1,b]]
 }
 const bleed=2 // rounding allowance for glyph edges
-const pngScale=5,videoScale=2
+const pngScale=5,pngFallback=2,videoScale=1
 function outputSize(offset,outputScale=pngScale){
  return [1080*outputScale,(1920-2*offset)*outputScale]
 }
@@ -305,7 +305,7 @@ function composite(c,l,p,dx){
  return
  }
  // Bound the working surface when a layer spans the whole master.
- const rows=density>videoScale?Math.min(h,192):h
+ const rows=density>pngFallback?Math.min(h,192):h
  if(tile.width<W||tile.height<rows*density){
  tile.width=Math.max(W,tile.width);tile.height=Math.max(rows*density,tile.height)
  }
@@ -1539,7 +1539,7 @@ function chooseFormat(video){
  $('pickSlides').hidden=false
  $('imageMode').setAttribute('aria-pressed',!video)
  $('videoMode').setAttribute('aria-pressed',video)
- $('deliveryInfo').textContent=(video?'Video sin audio · Solo slides con video':'PNG · Selecciona uno o varios slides')+' · '+outputSize(crop(),video?videoScale:pngScale).join(' × ')
+ $('deliveryInfo').textContent=(video?'MP4 · 12 s · 30 fps · Sin audio':'PNG · Selecciona uno o varios slides')+' · '+outputSize(crop(),video?videoScale:pngScale).join(' × ')
  thumbs.replaceChildren()
  const available=state.pages.map((p,i)=>!video||videos(i).length>0)
  state.pages.forEach((p,i)=>{
@@ -1624,7 +1624,7 @@ async function renderPNG(index){
  try{
  await document.fonts.ready
  const offset=crop(),p=state.pages[index],name=filename(state,index)
- for(const density of [pngScale,videoScale]){
+ for(const density of [pngScale,pngFallback]){
  let canvas
  try{
  canvas=outputCanvas(offset,density)
@@ -1635,7 +1635,7 @@ async function renderPNG(index){
  const png=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'))
  if(!png)continue
  return {blob:png,name:name+'.png',size:canvas.width+' × '+canvas.height,fallback:density<pngScale}
- }catch(error){if(density===videoScale)throw error}
+ }catch(error){if(density===pngFallback)throw error}
  finally{
  if(canvas)canvas.width=canvas.height=1
  tile.width=tile.height=1
@@ -1730,65 +1730,75 @@ function downloadBlob(blob,name){
  setTimeout(()=>URL.revokeObjectURL(a.href),60000)
 }
 let exporting=false
+function seekClip(clip,time){
+ if(!clip.seeking&&clip.readyState>=2&&Math.abs(clip.currentTime-time)<0.00001)return Promise.resolve()
+ return new Promise((resolve,reject)=>{
+ const timeout=setTimeout(fail,15000)
+ function done(){
+ clearTimeout(timeout)
+ clip.removeEventListener('seeked',done);clip.removeEventListener('error',fail)
+ resolve()
+ }
+ function fail(){reject(Error('No se pudo leer un cuadro del video.'));done()}
+ clip.addEventListener('seeked',done);clip.addEventListener('error',fail)
+ clip.currentTime=time
+ })
+}
 async function renderMovie(index){
  const clips=videos(index)
  if(!clips.length||exporting)return
- const offset=crop(),canvas=outputCanvas(offset,videoScale)
- if(!window.MediaRecorder||!canvas.captureStream)return message('Este navegador no admite grabación de video.')
- const type=['video/mp4;codecs=avc1.42E033','video/mp4','video/webm;codecs=vp8','video/webm'].find(t=>MediaRecorder.isTypeSupported(t))
- if(!type)return message('No hay un formato de video compatible.')
  const duration=Math.max(...clips.map(a=>a.duration))
- if(!Number.isFinite(duration)||duration<=0)return message('Espera a que cargue la duración del video.')
+ if(!Number.isFinite(duration)||clips.some(a=>!(a.duration>0)))return message('Espera a que cargue el video.')
+ if(!window.VideoEncoder||!window.VideoFrame)return message('Para exportar MP4 usa Chrome actualizado en el sitio web.')
+ const offset=crop(),canvas=outputCanvas(offset,videoScale)
  const dialog=$('recording'),times=clips.map(a=>a.currentTime),previous=paused
- let stream,recorder,cancelled=false,timer
- const chunks=[]
+ const fps=30,total=12*fps,stamp=i=>Math.round(i*1000000/fps)
+ const {width,height}=canvas
+ let encoder,cancelled=false,failure,count=0
  exporting=true;paused=true;updatePlayback()
- $('meter').max=duration;$('meter').value=0
- $('progress').textContent='Preparando video sin audio…'
+ $('meter').max=total;$('meter').value=0
+ $('progress').textContent='Preparando MP4…'
  dialog.showModal()
- const cancel=()=>{cancelled=true;if(recorder?.state==='recording')recorder.stop()}
+ const cancel=()=>{cancelled=true}
  $('cancelMovie').onclick=cancel
  dialog.oncancel=e=>{e.preventDefault();cancel()}
  try{
  await document.fonts.ready
- await Promise.all(clips.map(a=>new Promise((resolve,reject)=>{
- if(a.currentTime===0&&!a.seeking)return resolve()
- const timeout=setTimeout(()=>reject(Error('seek')),8000)
- a.addEventListener('seeked',()=>{clearTimeout(timeout);resolve()},{once:true})
- a.currentTime=0
- })))
- if(cancelled)return
- const selectedPage=state.pages[index],name=filename(state,index)
- stream=canvas.captureStream(30)
- recorder=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:36000000})
- const done=new Promise((resolve,reject)=>{
- recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)}
- recorder.onstop=resolve
- recorder.onerror=reject
- })
- draw(canvas,selectedPage,offset)
- await Promise.all(clips.map(a=>a.play()))
- if(cancelled)return
- recorder.start()
- const start=performance.now()
- function frame(){
- if(recorder.state!=='recording')return
- const elapsed=(performance.now()-start)/1000
- if(elapsed>=duration){recorder.stop();return}
- draw(canvas,selectedPage,offset)
- $('meter').value=elapsed
- $('progress').textContent='Exportando · '+elapsed.toFixed(1)+' / '+duration.toFixed(1)+' s'
+ let config
+ for(const codec of ['avc1.640028','avc1.4D0028','avc1.420028']){
+ const candidate={codec,width,height,framerate:fps,bitrate:14000000,avc:{format:'avc'}}
+ if((await VideoEncoder.isConfigSupported(candidate)).supported){config=candidate;break}
  }
- timer=setInterval(frame,1000/30)
- await done
+ if(!config)throw Error('Este navegador no admite H.264. Prueba Chrome actualizado.')
+ const target=new Mp4Muxer.ArrayBufferTarget()
+ const muxer=new Mp4Muxer.Muxer({target,video:{codec:'avc',width,height,frameRate:fps},fastStart:'in-memory'})
+ encoder=new VideoEncoder({
+ output:(chunk,meta)=>{try{muxer.addVideoChunk(chunk,meta);count++}catch(e){failure=e}},
+ error:e=>{failure=e}
+ })
+ encoder.configure(config)
+ for(let i=0;i<total;i++){
  if(cancelled)return
- if(!chunks.length)throw Error('empty')
- const ext=type.includes('mp4')?'mp4':'webm'
- return {blob:new Blob(chunks,{type:'video/'+ext}),name:name+'.'+ext,size:canvas.width+' × '+canvas.height}
- }catch{message('No se pudo grabar este video en el navegador.')}
+ if(failure)throw failure
+ await Promise.all(clips.map(a=>seekClip(a,((i+0.5)/fps)%a.duration)))
+ if(cancelled)return
+ draw(canvas,state.pages[index],offset)
+ const frame=new VideoFrame(canvas,{timestamp:stamp(i),duration:stamp(i+1)-stamp(i)})
+ try{encoder.encode(frame,{keyFrame:i%(2*fps)===0})}finally{frame.close()}
+ if(encoder.encodeQueueSize>5)await encoder.flush()
+ $('meter').value=i+1
+ $('progress').textContent='MP4 · Cuadro '+(i+1)+' / '+total
+ }
+ await encoder.flush()
+ if(cancelled)return
+ if(failure||count!==total)throw Error('Video incompleto. Intenta exportar de nuevo.')
+ muxer.finalize()
+ return {blob:new Blob([target.buffer],{type:'video/mp4'}),name:filename(state,index)+'.mp4',size:width+' × '+height}
+ }catch(e){message('Error al exportar MP4 · '+e.message)}
  finally{
- clearInterval(timer);stream?.getTracks().forEach(t=>t.stop());canvas.width=canvas.height=1
- clips.forEach((a,i)=>{a.pause();a.currentTime=times[i]})
+ if(encoder&&encoder.state!=='closed')encoder.close()
+ canvas.width=canvas.height=1
+ clips.forEach((a,i)=>{a.currentTime=times[i]})
  dialog.close();exporting=false;paused=previous;updatePlayback();redraw()
  if(cancelled)message('Exportación cancelada.')
  }
